@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Codex Remote · iOS 交互原型</title>
+<style>
+:root{
+  --bg:#F3F3F1; --phone:#FCFCFA; --soft:#F2F2F0; --soft2:#EFEFED;
+  --line:rgba(20,20,18,.08); --text:#111110; --text2:#6F6F6B; --text3:#9B9B96;
+  --orange:#E86A33; --green:#2E8B57; --red:#D64545; --black:#161615;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+  -webkit-font-smoothing:antialiased;padding:28px 20px 44px}
+.stage{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,540px) 420px;gap:56px;align-items:center;justify-content:center}
+.device-area{display:flex;justify-content:center;align-items:center;min-height:840px}
+.phone-frame{width:398px;height:836px;border-radius:58px;background:#0c0c0c;padding:11px;
+  box-shadow:0 0 0 2px #2a2a2a,0 0 0 5px #171717,0 32px 70px rgba(0,0,0,.28);position:relative;flex:none}
+.phone-frame::before{content:"";position:absolute;left:-3px;top:150px;width:3px;height:32px;background:#1c1c1c;border-radius:3px 0 0 3px;box-shadow:0 46px 0 #1c1c1c,0 156px 0 #1c1c1c}
+.phone-frame::after{content:"";position:absolute;right:-3px;top:190px;width:3px;height:64px;background:#1c1c1c;border-radius:0 3px 3px 0}
+.phone-screen{width:100%;height:100%;border-radius:47px;background:var(--phone);overflow:hidden;position:relative;display:flex;flex-direction:column}
+.statusbar{height:54px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:14px 28px 0;position:relative;z-index:30}
+.status-time{font-size:15px;font-weight:600}
+.island{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:112px;height:32px;border-radius:999px;background:#0a0a0a;display:flex;align-items:center;justify-content:flex-end;padding-right:9px}
+.island i{width:8px;height:8px;border-radius:50%;background:#1b2436;box-shadow:inset 0 0 2px #3c5a8a}
+.status-right{display:flex;align-items:center;gap:5px}
+.views{flex:1;position:relative;overflow:hidden}
+.view{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transform:translateY(6px) scale(.995);transition:opacity .22s,transform .22s;background:var(--phone)}
+.view.active{opacity:1;pointer-events:auto;transform:none}
+.scroll{flex:1;overflow-y:auto;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.home-indicator{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:126px;height:4.5px;border-radius:999px;background:#111;z-index:80;pointer-events:none}
+
+.top-head{display:flex;align-items:center;justify-content:space-between;padding:6px 20px 10px;flex:none}
+.device-pill{display:inline-flex;align-items:center;gap:7px;font-size:18px;font-weight:650;letter-spacing:-.02em}
+.green-dot{width:7px;height:7px;border-radius:50%;background:#34A853}
+.head-actions{display:flex;gap:8px}
+.round-btn{height:38px;min-width:38px;padding:0 11px;border-radius:999px;background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(0,0,0,.03);display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--text);cursor:pointer}
+.round-btn.circle{width:38px;padding:0}
+.chips{display:flex;align-items:center;gap:8px;padding:4px 20px 14px;flex:none}
+.chip{border:0;background:transparent;border-radius:999px;padding:7px 13px;font-size:13.5px;font-weight:500;color:var(--text2);cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.chip.active{background:var(--soft2);color:var(--text);font-weight:600}
+.chip.archive{margin-left:auto}
+
+.focus-card{margin:0 18px 18px;background:var(--soft);border-radius:22px;padding:14px 15px 13px}
+.focus-top{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--text2);margin-bottom:10px}
+.shield-warn{display:inline-flex;align-items:center;gap:5px;color:#B4661E;font-weight:600}
+.focus-title-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.focus-title-row b{font-size:16px;font-weight:650;flex:1}
+.focus-meta{font-size:13px;color:var(--text2)}
+.focus-divider{height:1px;background:rgba(20,20,18,.07);margin-bottom:11px}
+.focus-bottom{display:flex;align-items:center;gap:10px}
+.edit-file{flex:1;font-size:13px;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.btn-text{border:0;background:transparent;font-size:13.5px;font-weight:600;color:var(--text);padding:8px 10px;border-radius:999px;cursor:pointer}
+.btn-black{border:0;background:var(--black);color:#fff;font-size:13.5px;font-weight:600;padding:9px 16px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.btn-outline{border:1px solid var(--line);background:#fff;color:var(--text);font-size:13px;font-weight:600;padding:8px 14px;border-radius:999px;cursor:pointer}
+.agent-ic{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none}
+.agent-ic.claude{background:rgba(232,106,51,.12);color:var(--orange)}
+.agent-ic.codex{background:#141413;color:#fff}
+.sec-row{display:flex;justify-content:space-between;align-items:center;padding:4px 20px 8px}
+.sec-row b{font-size:15px;font-weight:650}
+.sec-row span{font-size:13px;color:var(--text2)}
+.task-list{padding:0 20px}
+.task{display:flex;align-items:center;gap:12px;padding:12px 0;cursor:pointer}
+.task + .task{border-top:1px solid var(--line)}
+.task-main{flex:1;min-width:0}
+.task-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.task-title{font-size:15px;font-weight:620;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-time{font-size:12px;color:var(--text3);white-space:nowrap}
+.task-sub{display:flex;justify-content:space-between;align-items:center;margin-top:3px;gap:8px}
+.task-desc{font-size:12.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctx-warn{font-size:12px;color:#B4661E;font-weight:500;white-space:nowrap}
+
+.tabbar-wrap{position:absolute;left:14px;right:14px;bottom:22px;display:flex;align-items:center;gap:10px;z-index:60;pointer-events:none}
+.tabbar{flex:1;height:58px;border-radius:999px;background:rgba(255,255,255,.92);backdrop-filter:blur(18px);border:1px solid rgba(20,20,18,.08);box-shadow:0 10px 28px rgba(0,0,0,.09);display:flex;align-items:center;justify-content:space-around;padding:5px 6px;pointer-events:auto}
+.tab-item{border:0;background:transparent;height:48px;padding:0 13px;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;font-weight:550;color:var(--text2);cursor:pointer}
+.tab-item.active{background:var(--soft2);color:var(--text);font-weight:650}
+.fab{width:54px;height:54px;border-radius:50%;border:0;background:var(--black);color:#fff;display:grid;place-items:center;box-shadow:0 10px 24px rgba(0,0,0,.22);cursor:pointer;pointer-events:auto;flex:none}
+
+.chat-top{display:flex;align-items:center;gap:10px;padding:4px 14px 10px;flex:none}
+.chat-title-box{flex:1;min-width:0;text-align:center}
+.chat-title{font-size:15.5px;font-weight:650;display:inline-flex;align-items:center;gap:4px}
+.chat-sub{font-size:11.5px;color:var(--text2);margin-top:1px;display:flex;align-items:center;justify-content:center;gap:5px}
+.tool-group{display:flex;align-items:center;gap:2px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px}
+.tool-btn{width:32px;height:32px;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;color:#222;cursor:pointer}
+.branch-line{text-align:center;font-size:11.5px;color:var(--text3);padding:2px 0 12px}
+.user-bubble{margin:0 18px 16px auto;max-width:84%;background:var(--soft);color:#1b1b1a;border-radius:18px;padding:11px 14px;font-size:14px;line-height:1.45}
+.assistant-block{padding:0 18px 12px}
+.assistant-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.assistant-head b{font-size:14.5px;font-weight:650}
+.assistant-head span{font-size:12.5px;color:var(--text2)}
+.step-ok{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text2);margin-bottom:9px}
+.step-ok i{width:16px;height:16px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-size:10px;font-style:normal}
+.assistant-text{font-size:14.5px;line-height:1.52;color:#181817;margin-bottom:12px}
+.diff-card{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff}
+.diff-head{display:flex;justify-content:space-between;align-items:center;padding:11px 13px;font-size:13.5px;font-weight:650}
+.diff-stat{display:flex;gap:8px;font-weight:600;font-size:12.5px}
+.diff-stat .add{color:var(--green)} .diff-stat .del{color:var(--red)}
+.diff-body{border-top:1px solid var(--line);background:#F7F7F5;padding:11px 13px;font-family:"SF Mono",Menlo,monospace;font-size:12px;line-height:1.65}
+.diff-body .del{color:var(--red);display:block} .diff-body .add{color:var(--green);display:block}
+.msg-tools{display:flex;gap:16px;color:var(--text2);padding:10px 2px 0}
+.chat-footer{flex:none;padding:0 14px 26px;background:linear-gradient(180deg,rgba(252,252,250,0) 0%,var(--phone) 22%)}
+.inline-approval{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.06);padding:10px 12px;display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.ia-info{flex:1;min-width:0;display:flex;align-items:center;gap:8px;cursor:pointer}
+.ia-title{font-size:13px;font-weight:650}
+.ia-sub{font-size:11.5px;color:var(--text2);margin-top:1px}
+.model-row{display:flex;justify-content:space-between;align-items:center;padding:2px 6px 9px;font-size:12.5px;color:#333}
+.model-left{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.model-right{display:inline-flex;align-items:center;gap:6px;color:var(--text2)}
+.ring{width:13px;height:13px;border-radius:50%;border:2px solid #E3E3DF;border-top-color:var(--orange)}
+.ring.green{border-top-color:var(--green)}
+.input-pill{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid rgba(20,20,18,.12);border-radius:999px;padding:6px 8px 6px 12px}
+.input-pill input{flex:1;border:0;outline:none;background:transparent;font:inherit;font-size:13.5px}
+.run-row{display:flex;justify-content:space-between;align-items:center;padding:0 6px 10px;font-size:12.5px;color:var(--text2)}
+.stop-btn{border:0;background:transparent;font-size:12.5px;font-weight:650;color:var(--text);cursor:pointer}
+
+.project-head{padding:4px 20px 12px;display:flex;justify-content:space-between;align-items:flex-start}
+.project-head h2{font-size:19px;font-weight:700;display:flex;align-items:center;gap:4px}
+.project-head p{font-size:12.5px;color:var(--text2);margin-top:2px}
+.panel-card{margin:0 18px 16px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:2px 14px;box-shadow:0 2px 8px rgba(0,0,0,.02)}
+.p-row{display:flex;align-items:center;gap:12px;padding:13px 0;cursor:pointer}
+.p-row + .p-row{border-top:1px solid var(--line)}
+.p-ic{color:#222;flex:none;display:grid;place-items:center;width:28px;height:28px}
+.p-main{flex:1;min-width:0}
+.p-main b{display:block;font-size:14.5px;font-weight:620}
+.p-main span{display:block;font-size:12px;color:var(--text2);margin-top:2px}
+.sec-label{padding:4px 22px 8px;font-size:12.5px;font-weight:600;color:var(--text2)}
+
+.mcp-card{margin:0 18px 14px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:2px 14px}
+.mcp-row{display:flex;align-items:center;gap:11px;padding:12px 0}
+.mcp-row + .mcp-row{border-top:1px solid var(--line)}
+.mcp-main{flex:1;min-width:0}
+.mcp-main b{display:block;font-size:14px;font-weight:630}
+.mcp-main span{display:block;font-size:11.5px;color:var(--text2);margin-top:2px}
+.status-tag{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.status-tag.ok{background:rgba(46,139,87,.11);color:#236B43}
+.status-tag.warn{background:rgba(232,106,51,.13);color:#B94E1D}
+.status-tag.off{background:var(--soft2);color:var(--text2)}
+.switch{width:40px;height:24px;border-radius:999px;background:#DCDCD8;position:relative;border:0;cursor:pointer;flex:none;transition:.2s}
+.switch::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.switch.on{background:var(--black)} .switch.on::after{left:18px}
+.mcp-actions{display:flex;gap:10px;padding:2px 18px 96px}
+.mcp-actions button{flex:1}
+
+.web-top{display:flex;align-items:center;justify-content:space-between;padding:2px 16px 10px}
+.web-center{text-align:center}
+.web-center b{font-size:13.5px;font-weight:650;display:block}
+.web-center span{font-size:11px;color:var(--text2)}
+.web-body{margin:0 16px;border-radius:20px;overflow:hidden;background:#fff;border:1px solid var(--line)}
+.web-nav{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px;background:#F8F6F1}
+.web-logo{font-family:Georgia,serif;font-size:22px;font-weight:700;font-style:italic}
+.cabin-art{height:238px;position:relative;overflow:hidden;background:linear-gradient(180deg,#DFE4E0 0%,#C7D2C6 36%,#7C8F6E 36%,#435B3B 100%)}
+.cabin-art svg{width:100%;height:100%;display:block}
+.web-info{padding:14px 16px 16px;background:#FAF9F5}
+.web-loc{font-size:11.5px;color:#5D665C}
+.web-info h3{font-size:20px;font-weight:700;margin:4px 0;letter-spacing:-.01em}
+.web-meta{font-size:12px;color:#5D665C;margin-bottom:10px}
+.web-desc{font-size:12.5px;line-height:1.5;color:#343A34;margin-bottom:12px}
+.web-detail{font-size:12.5px;font-weight:650;color:#2B4630;margin-bottom:12px}
+.web-price-row{display:flex;justify-content:space-between;align-items:center;padding-top:11px;border-top:1px solid rgba(0,0,0,.07)}
+.web-price b{font-size:17px} .web-price span{font-size:12px;color:#5D665C}
+.web-cta{background:#24452A;color:#fff;border:0;border-radius:999px;padding:9px 16px;font-size:12.5px;font-weight:600;cursor:pointer}
+.seg-float{position:absolute;left:16px;right:16px;bottom:24px;background:rgba(255,255,255,.94);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:999px;padding:5px;display:flex;box-shadow:0 10px 26px rgba(0,0,0,.1);z-index:60}
+.seg-float button{flex:1;border:0;background:transparent;border-radius:999px;padding:10px 0;font-size:12.5px;font-weight:600;color:#222;cursor:pointer}
+.seg-float button.active{background:var(--black);color:#fff}
+
+.set-card{margin:0 18px 14px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:14px 15px}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
+.set-row + .set-row{border-top:1px solid var(--line)}
+.set-left b{display:block;font-size:13.5px;font-weight:620}
+.set-left span{display:block;font-size:11.5px;color:var(--text2);margin-top:2px}
+
+.panel{display:flex;flex-direction:column;align-items:flex-start}
+.brand-row{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+.brand-icon{width:58px;height:58px;border-radius:16px;background:var(--black);color:#fff;display:grid;place-items:center;box-shadow:0 8px 20px rgba(0,0,0,.16)}
+.brand-text h1{font-size:27px;font-weight:750;letter-spacing:-.03em;line-height:1.1}
+.brand-text p{font-size:13.5px;color:var(--text2);margin-top:3px}
+.play-row{display:flex;gap:10px;width:100%;margin-bottom:26px}
+.play-btn{flex:1;height:52px;border:0;border-radius:16px;background:var(--black);color:#fff;font-size:14.5px;font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.14)}
+.play-btn.playing{background:var(--green)}
+.reset-btn{width:52px;height:52px;border-radius:16px;border:0;background:#fff;color:#222;box-shadow:0 2px 8px rgba(0,0,0,.04);display:grid;place-items:center;cursor:pointer}
+.panel-label{font-size:12.5px;font-weight:600;color:var(--text2);margin-bottom:10px}
+.scene-list{width:100%;display:flex;flex-direction:column;gap:4px;margin-bottom:26px}
+.scene-item{width:100%;border:0;background:transparent;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:13px;text-align:left;cursor:pointer;color:var(--text)}
+.scene-item:hover{background:rgba(255,255,255,.55)}
+.scene-item.active{background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.06)}
+.scene-ic{width:26px;height:26px;flex:none;display:grid;place-items:center;color:#3A3A37}
+.scene-text{flex:1;min-width:0}
+.scene-text b{display:block;font-size:14.5px;font-weight:650}
+.scene-text span{display:block;font-size:12px;color:var(--text2);margin-top:2px}
+.scene-arrow{color:#B5B5B0}
+.panel-foot{font-size:12.5px;color:var(--text2);line-height:1.7}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(10px);background:#161615;color:#fff;padding:9px 16px;border-radius:999px;font-size:12.5px;opacity:0;pointer-events:none;transition:.25s;z-index:200;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(max-width:1080px){.stage{grid-template-columns:1fr;gap:40px;justify-items:center}.panel{max-width:460px;width:100%}.device-area{min-height:auto}}
+@media(max-width:520px){body{padding:16px 10px 32px}.phone-frame{transform:scale(.82);transform-origin:top center;margin-bottom:-140px}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="device-area">
+    <div class="phone-frame">
+      <div class="phone-screen">
+        <div class="statusbar">
+          <span class="status-time">9:41</span>
+          <div class="island"><i></i></div>
+          <div class="status-right">
+            <svg width="17" height="11" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1" opacity=".3"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/><path d="M4.3 7.2a5.2 5.2 0 0 1 7.4 0l1.1-1.1a6.8 6.8 0 0 0-9.6 0z" opacity=".85"/><path d="M1.6 4.5a9 9 0 0 1 12.8 0l1.1-1.1a10.6 10.6 0 0 0-15 0z" opacity=".55"/></svg>
+            <svg width="24" height="11" viewBox="0 0 26 12" fill="none"><rect x=".5" y=".5" width="22" height="11" rx="3" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="16" height="8" rx="1.5" fill="currentColor"/><path d="M24 4v4a2 2 0 0 0 0-4z" fill="currentColor" opacity=".5"/></svg>
+          </div>
+        </div>
+
+        <div class="views">
+          <!-- 01 会话总览 -->
+          <section class="view active" data-view="overview">
+            <div class="top-head">
+              <div class="device-pill"><span class="green-dot"></span> Mac mini <span style="color:var(--text2);font-size:12px">⌄</span></div>
+              <div class="head-actions">
+                <button class="round-btn circle" title="搜索">⌕</button>
+                <button class="round-btn circle" title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="chips">
+              <button class="chip active">最近</button>
+              <button class="chip">待处理 1</button>
+              <button class="chip">进行中 2</button>
+              <button class="chip archive">▤ 归档</button>
+            </div>
+            <div class="scroll">
+              <div class="focus-card" id="overviewApprovalCard">
+                <div class="focus-top"><span class="shield-warn">⚠ 等你确认</span><span>刚刚</span></div>
+                <div class="focus-title-row" data-goto="claude">
+                  <span class="agent-ic claude">✳</span><b>修复草稿丢失</b><span class="focus-meta">Chirin · #1</span><span style="color:var(--text3)">›</span>
+                </div>
+                <div class="focus-divider"></div>
+                <div class="focus-bottom" id="overviewApprovalActions">
+                  <span class="edit-file" data-goto="claude">编辑 SessionView.swift ›</span>
+                  <button class="btn-text" data-approve="reject">拒绝</button>
+                  <button class="btn-black" data-approve="allow">允许一次</button>
+                </div>
+              </div>
+              <div class="sec-row"><b>进行中</b></div>
+              <div class="task-list">
+                <div class="task" data-goto="codex">
+                  <span class="agent-ic codex">⌘</span>
+                  <div class="task-main">
+                    <div class="task-top"><span class="task-title">修复登录超时</span><span class="task-time">1 分钟</span></div>
+                    <div class="task-sub"><span class="task-desc">Atlas · 正在运行单元测试</span><span class="ctx-warn">上下文余 12%</span></div>
+                  </div>
+                </div>
+                <div class="task" data-goto="claude">
+                  <span class="agent-ic claude">✳</span>
+                  <div class="task-main">
+                    <div class="task-top"><span class="task-title">整理接口文档</span><span class="task-time">3 分钟</span></div>
+                    <div class="task-sub"><span class="task-desc">Orbit · 正在核对参数</span><span style="color:var(--green)">∿</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="sec-row" style="margin-top:6px"><b>最近完成 23</b><span>选择</span></div>
+              <div class="task-list" style="padding-bottom:110px">
+                <div class="task"><span class="agent-ic codex">⌘</span><div class="task-main"><div class="task-top"><span class="task-title">调整房源卡片</span><span class="task-time">12 分钟</span></div><div class="task-sub"><span class="task-desc">Mori · 已调整价格位置</span></div></div></div>
+                <div class="task"><span class="agent-ic codex">⌘</span><div class="task-main"><div class="task-top"><span class="task-title">优化启动速度</span><span class="task-time">35 分钟</span></div><div class="task-sub"><span class="task-desc">Chirin · 启动耗时减少 320 ms</span></div></div></div>
+                <div class="task"><span class="agent-ic claude">✳</span><div class="task-main"><div class="task-top"><span class="task-title">核对密码重置邮件</span><span class="task-time">昨天</span></div><div class="task-sub"><span class="task-desc">Atlas · 补齐失效链接的提示</span></div></div></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 02 Claude Code -->
+          <section class="view" data-view="claude">
+            <div class="chat-top">
+              <button class="round-btn circle" data-goto="overview">‹</button>
+              <div class="chat-title-box">
+                <div class="chat-title">修复草稿丢失 <span style="color:var(--text2);font-size:12px">⌄</span></div>
+                <div class="chat-sub"><span class="green-dot" style="width:5px;height:5px"></span> Mac mini · Chirin · #1</div>
+              </div>
+              <div class="tool-group">
+                <button class="tool-btn" data-goto="preview">◎</button>
+                <button class="tool-btn" data-goto="mcp">⌘</button>
+                <button class="tool-btn" data-goto="settings">⋯</button>
+              </div>
+            </div>
+            <div class="scroll">
+              <div class="branch-line">⑂ fix/drafts · #1</div>
+              <div class="user-bubble">帮我修复断线重连后草稿消失的问题。</div>
+              <div class="assistant-block">
+                <div class="assistant-head"><span class="agent-ic claude" style="width:22px;height:22px">✳</span><b>Claude Code</b><span>Sonnet</span></div>
+                <div class="step-ok"><i>✓</i> 读取了 2 个文件 ›</div>
+                <div class="assistant-text">找到了原因。重连时会话刷新，输入框也被清空了。我想把草稿按会话分开保存。</div>
+                <div class="diff-card">
+                  <div class="diff-head"><span>SessionView.swift ›</span><span class="diff-stat"><span class="add">+2</span><span class="del">-1</span></span></div>
+                  <div class="diff-body"><span class="del">- draft = ""</span><span class="add">+ let key = session.id</span><span class="add">+ draft = drafts[key] ?? ""</span></div>
+                </div>
+                <div class="msg-tools"><span>⧉</span><span>❞</span></div>
+              </div>
+            </div>
+            <div class="chat-footer">
+              <div class="inline-approval" id="claudeApprovalBar">
+                <div class="ia-info"><span style="color:#B4661E">⚠</span><div><div class="ia-title">等你确认 ›</div><div class="ia-sub">编辑 SessionView.swift</div></div></div>
+                <button class="btn-text" data-approve="reject">拒绝</button>
+                <button class="btn-black" data-approve="allow">允许一次</button>
+              </div>
+              <div class="model-row">
+                <span class="model-left"><span class="agent-ic claude" style="width:17px;height:17px">✳</span> Sonnet ⌄</span>
+                <span class="model-right"><span class="ring green"></span> 上下文剩余 62%</span>
+              </div>
+              <div class="input-pill"><span>＋</span><input placeholder="先写下一条消息" data-chat-input="claude"><span>🎙</span></div>
+            </div>
+          </section>
+
+          <!-- 03 Codex -->
+          <section class="view" data-view="codex">
+            <div class="chat-top">
+              <button class="round-btn circle" data-goto="overview">‹</button>
+              <div class="chat-title-box">
+                <div class="chat-title">修复登录超时 <span style="color:var(--text2);font-size:12px">⌄</span></div>
+                <div class="chat-sub"><span class="green-dot" style="width:5px;height:5px"></span> Mac mini · Atlas · #2</div>
+              </div>
+              <div class="tool-group">
+                <button class="tool-btn" data-goto="preview">◎</button>
+                <button class="tool-btn" data-goto="mcp">⌘</button>
+                <button class="tool-btn" data-goto="settings">⋯</button>
+              </div>
+            </div>
+            <div class="scroll">
+              <div class="branch-line">⑂ fix/timeout · #2</div>
+              <div class="user-bubble">修复弱网下登录超时的问题，别动登录页面。</div>
+              <div class="assistant-block">
+                <div class="assistant-head"><span class="agent-ic codex" style="width:22px;height:22px">⌘</span><b>Codex</b><span>GPT-5.4</span></div>
+                <div class="step-ok"><i>✓</i> 更新了重试策略 ›</div>
+                <div class="assistant-text">已经调整了超时后的重试逻辑，登录页面保持原样。正在验证弱网下的表现。</div>
+                <div class="msg-tools"><span>⧉</span><span>❞</span></div>
+              </div>
+            </div>
+            <div class="chat-footer">
+              <div class="run-row"><span>◌ 正在运行单元测试</span><button class="stop-btn">■ 停止</button></div>
+              <div class="model-row">
+                <span class="model-left"><span class="agent-ic codex" style="width:17px;height:17px">⌘</span> GPT-5.4 · 中 ⌄</span>
+                <span class="model-right" style="color:#B4661E"><span class="ring"></span> 上下文剩余 12%</span>
+              </div>
+              <div class="input-pill"><span>＋</span><input placeholder="补充要求或写下一条" data-chat-input="codex"><span>🎙</span></div>
+            </div>
+          </section>
+
+          <!-- 04 MCP 与 Skills -->
+          <section class="view" data-view="mcp">
+            <div class="top-head">
+              <div>
+                <div class="device-pill" style="font-size:17px">MCP 与 Skills <span style="color:var(--text2);font-size:12px">⌄</span></div>
+                <div style="font-size:12px;color:var(--text2);margin-top:2px">Mac mini · 3 个服务运行中 · 7 个技能已同步</div>
+              </div>
+              <button class="round-btn circle">＋</button>
+            </div>
+            <div class="chips"><button class="chip active">MCP 服务 4</button><button class="chip">Skills 7</button><button class="chip">配置</button></div>
+            <div class="scroll" style="padding-bottom:96px">
+              <div class="sec-label">MCP 服务器</div>
+              <div class="mcp-card">
+                <div class="mcp-row"><span class="agent-ic codex" style="width:26px;height:26px">⌘</span><div class="mcp-main"><b>filesystem</b><span>stdio · 工作区读写</span></div><span class="status-tag ok">运行中</span><button class="switch on"></button></div>
+                <div class="mcp-row"><span class="agent-ic claude" style="width:26px;height:26px">✳</span><div class="mcp-main"><b>github</b><span>HTTP · OAuth 已授权</span></div><span class="status-tag ok">运行中</span><button class="switch on"></button></div>
+                <div class="mcp-row"><span class="agent-ic" style="background:rgba(232,106,51,.12);color:var(--orange);width:26px;height:26px">◎</span><div class="mcp-main"><b>playwright</b><span>stdio · 浏览器自动化</span></div><button class="btn-black" style="padding:6px 11px;font-size:12px">OAuth 登录</button><button class="switch"></button></div>
+                <div class="mcp-row"><span class="agent-ic" style="background:var(--soft2);color:var(--text2);width:26px;height:26px">▤</span><div class="mcp-main"><b>sqlite</b><span>stdio · 本地数据库</span></div><span class="status-tag off">已停止</span><button class="switch"></button></div>
+              </div>
+              <div class="sec-label">Skills · 已启用 3 / 7</div>
+              <div class="mcp-card">
+                <div class="mcp-row"><span class="agent-ic codex" style="width:26px;height:26px">⌘</span><div class="mcp-main"><b>code-review</b><span>审查 diff 并给出风险点</span></div><button class="switch on"></button></div>
+                <div class="mcp-row"><span class="agent-ic claude" style="width:26px;height:26px">✳</span><div class="mcp-main"><b>test-generator</b><span>为改动生成单测</span></div><button class="switch on"></button></div>
+                <div class="mcp-row"><span class="agent-ic codex" style="width:26px;height:26px">✦</span><div class="mcp-main"><b>mcp-builder</b><span>创建新的 MCP 服务器</span></div><button class="switch on"></button></div>
+                <div class="mcp-row"><span class="agent-ic" style="background:var(--soft2);color:var(--text2);width:26px;height:26px">▤</span><div class="mcp-main"><b>release-notes</b><span>生成版本说明</span></div><button class="switch"></button></div>
+              </div>
+              <div class="mcp-actions"><button class="btn-black">重新加载 MCP 配置</button><button class="btn-outline">从 skillstash 同步</button></div>
+            </div>
+          </section>
+
+          <!-- 05 预览与批注 -->
+          <section class="view" data-view="preview">
+            <div class="web-top">
+              <button class="round-btn circle" data-goto="claude">‹</button>
+              <div class="web-center"><b>localhost:5173/stays/17</b><span>SSH 预览 · 模拟</span></div>
+              <button class="round-btn circle">↻</button>
+            </div>
+            <div class="scroll" style="padding-bottom:90px">
+              <div class="web-body">
+                <div class="web-nav"><span class="web-logo">Mori</span><span>♡</span></div>
+                <div class="cabin-art">
+                  <svg viewBox="0 0 360 240" preserveAspectRatio="xMidYMid slice">
+                    <defs>
+                      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#D7DED8"/><stop offset="55%" stop-color="#E7E6DC"/><stop offset="100%" stop-color="#C7C6B5"/></linearGradient>
+                      <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7A8E7A"/><stop offset="100%" stop-color="#324B38"/></linearGradient>
+                      <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFE29A"/><stop offset="100%" stop-color="#F29B38"/></linearGradient>
+                    </defs>
+                    <rect width="360" height="240" fill="url(#sky)"/>
+                    <path d="M0 105 Q70 55 140 92 T280 78 T360 100 L360 170 L0 170Z" fill="#8FA192" opacity=".7"/>
+                    <path d="M0 128 Q95 82 190 120 T360 112 L360 240 L0 240Z" fill="url(#hill)"/>
+                    <g fill="#253C2B"><path d="M38 155 l16-42 16 42zM44 178 l20-52 20 52zM282 148 l18-46 18 46zM295 172 l22-54 22 54z"/></g>
+                    <g fill="#1B2E21"><path d="M72 162 l14-36 14 36zM262 166 l15-38 15 38z"/></g>
+                    <polygon points="132,142 238,142 214,94 156,94" fill="#2A231C"/>
+                    <polygon points="122,146 185,86 248,146" fill="#1D1814"/>
+                    <rect x="144" y="118" width="82" height="48" fill="#2D241C"/>
+                    <rect x="158" y="126" width="22" height="24" fill="url(#glow)"/>
+                    <rect x="190" y="126" width="22" height="24" fill="url(#glow)"/>
+                    <rect x="148" y="160" width="74" height="10" fill="#4A392A"/>
+                    <path d="M126 168h118l-16 28H142z" fill="#4E4632"/>
+                  </svg>
+                </div>
+                <div class="web-info">
+                  <div class="web-loc">日本 · 长野县</div>
+                  <h3>松林小屋</h3>
+                  <div class="web-meta">2 位住客 · 1 间卧室 · 1 个卫生间</div>
+                  <div class="web-desc">沿着松林间的小径，来到山脚下的木屋。傍晚打开落地窗，在露台上等第一颗星星。</div>
+                  <div class="web-detail">查看入住详情 ⌄</div>
+                  <div class="web-price-row"><div class="web-price"><b>¥ 860</b> <span>/ 晚</span></div><button class="web-cta">查看日期</button></div>
+                </div>
+              </div>
+            </div>
+            <div class="seg-float"><button>▤ 服务</button><button>{ } 接口</button><button class="active">✎ 批注</button></div>
+          </section>
+
+          <!-- 06 项目与文件 -->
+          <section class="view" data-view="projects">
+            <div class="project-head">
+              <div><h2>Chirin <span style="font-size:13px;color:var(--text2)">⌄</span></h2><p>Mac mini · fix/drafts · #1</p></div>
+              <button class="round-btn circle">⋯</button>
+            </div>
+            <div class="scroll" style="padding-bottom:110px">
+              <div class="panel-card">
+                <div class="p-row" data-goto="preview"><span class="p-ic">◎</span><div class="p-main"><b>网页预览</b><span>本机服务与 HTML 文件</span></div><span style="color:var(--text3)">›</span></div>
+                <div class="p-row" data-goto="claude"><span class="p-ic">▤</span><div class="p-main"><b>文件与变更</b><span>查看当前任务涉及的文件</span></div><span style="color:var(--text3)">›</span></div>
+                <div class="p-row" data-goto="mcp"><span class="p-ic">{ }</span><div class="p-main"><b>接口与 MCP 记录</b><span>查看 MCP 服务启停与请求日志</span></div><span style="color:var(--text3)">›</span></div>
+              </div>
+              <div class="sec-label">最近的会话</div>
+              <div class="panel-card">
+                <div class="p-row" data-goto="claude"><span class="agent-ic claude">✳</span><div class="p-main"><b>修复草稿丢失</b><span>Chirin #1 · 请求修改 1 个文件</span></div><span style="color:#B4661E">⚠</span></div>
+                <div class="p-row" data-goto="codex"><span class="agent-ic codex">⌘</span><div class="p-main"><b>优化启动速度</b><span>Chirin #4 · 启动耗时减少 320 ms</span></div><span class="status-tag ok">✓</span></div>
+                <div class="p-row"><span class="agent-ic codex">⌘</span><div class="p-main"><b>适配键盘安全区</b><span>Chirin #8 · 小屏输入框已调整</span></div><span class="status-tag ok">✓</span></div>
+              </div>
+              <div class="sec-label">所有项目</div>
+              <div class="panel-card"><div class="p-row"><span class="p-ic">▤</span><div class="p-main"><b>Atlas</b><span>6 个会话</span></div></div></div>
+            </div>
+          </section>
+
+          <!-- 07 设置与断线续写 -->
+          <section class="view" data-view="settings">
+            <div class="top-head">
+              <div><div class="device-pill" style="font-size:18px">设置与断线续写</div><div style="font-size:12px;color:var(--text2);margin-top:2px">Mac mini · Tailscale + SSH 隧道</div></div>
+              <button class="round-btn circle" data-goto="overview">×</button>
+            </div>
+            <div class="scroll" style="padding-bottom:100px">
+              <div class="sec-label">断线续写</div>
+              <div class="set-card">
+                <div class="set-row"><div class="set-left"><b>草稿按会话保存</b><span>重连后自动恢复输入框与分支 #1</span></div><button class="switch on"></button></div>
+                <div class="set-row"><div class="set-left"><b>辨认同名任务</b><span>保留消息、图片与 diff 上下文</span></div><button class="switch on"></button></div>
+              </div>
+              <div class="sec-label">连接与设备</div>
+              <div class="set-card">
+                <div class="set-row"><div class="set-left"><b>宿主机 · Mac mini</b><span>100.64.0.12 · 延迟 18ms</span></div><span class="status-tag ok">已连接</span></div>
+                <div class="set-row"><div class="set-left"><b>终端与 Codex / Claude</b><span>已接管 ChatGPT Desktop Codex 与 Claude Desktop</span></div><span style="color:var(--text3)">›</span></div>
+                <div class="set-row"><div class="set-left"><b>外观</b><span>跟随系统 · 浅色</span></div><span style="color:var(--text3)">›</span></div>
+              </div>
+              <div class="sec-label">安全与审计</div>
+              <div class="set-card">
+                <div class="set-row"><div class="set-left"><b>高风险命令确认</b><span>rm / npm install / git push 需手机批准</span></div><button class="switch on"></button></div>
+                <div class="set-row"><div class="set-left"><b>MCP OAuth 与 Skill 权限</b><span>2 个授权目录 · 最近 30 天日志</span></div><span style="color:var(--text3)">›</span></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="tabbar-wrap" id="tabbarWrap">
+          <div class="tabbar">
+            <button class="tab-item active" data-tab="overview">◉<span>会话</span></button>
+            <button class="tab-item" data-tab="projects">▤<span>项目</span></button>
+            <button class="tab-item" data-tab="mcp">⌘<span>设备</span></button>
+            <button class="tab-item" data-tab="settings">⚙<span>设置</span></button>
+          </div>
+          <button class="fab" id="fabBtn">＋</button>
+        </div>
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="panel">
+    <div class="brand-row">
+      <div class="brand-icon">C</div>
+      <div class="brand-text"><h1>Chirin</h1><p>iOS 交互原型 · Codex Remote</p></div>
+    </div>
+    <div class="play-row">
+      <button class="play-btn" id="playBtn">▶ <span>播放演示</span></button>
+      <button class="reset-btn" id="resetBtn" title="重置">↺</button>
+    </div>
+    <div class="panel-label">体验场景</div>
+    <div class="scene-list" id="sceneList">
+      <button class="scene-item active" data-scene="overview"><span class="scene-ic">◉</span><span class="scene-text"><b>会话总览</b><span>筛选、搜索或批量归档会话</span></span><span class="scene-arrow">›</span></button>
+      <button class="scene-item" data-scene="codex"><span class="scene-ic">⌘</span><span class="scene-text"><b>Codex 对话</b><span>对比效果、发图、选择模型</span></span><span class="scene-arrow">›</span></button>
+      <button class="scene-item" data-scene="claude"><span class="scene-ic">✳</span><span class="scene-text"><b>Claude Code</b><span>查看文件修改，允许一次或拒绝</span></span><span class="scene-arrow">›</span></button>
+      <button class="scene-item" data-scene="mcp"><span class="scene-ic">⌘</span><span class="scene-text"><b>MCP 与 Skills</b><span>启停 MCP 服务器、OAuth 与技能同步</span></span><span class="scene-arrow">›</span></button>
+      <button class="scene-item" data-scene="preview"><span class="scene-ic">◎</span><span class="scene-text"><b>预览与批注</b><span>打开网页，点选元素带回对话</span></span><span class="scene-arrow">›</span></button>
+      <button class="scene-item" data-scene="settings"><span class="scene-ic">∿</span><span class="scene-text"><b>断线续写</b><span>辨认同名任务，保留消息和图片</span></span><span class="scene-arrow">›</span></button>
+      <button class="scene-item" data-scene="projects"><span class="scene-ic">▤</span><span class="scene-text"><b>项目与文件</b><span>查看当前任务涉及的文件与接口</span></span><span class="scene-arrow">›</span></button>
+    </div>
+    <div class="panel-foot">仅使用模拟数据，不会连接你的电脑。<br>设计参考：Chirin 风格 · Codex Remote</div>
+  </aside>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const views = document.querySelectorAll('.view');
+const sceneItems = document.querySelectorAll('.scene-item');
+const tabItems = document.querySelectorAll('.tab-item');
+const tabbarWrap = document.getElementById('tabbarWrap');
+let demoRunning = false, demoTimers = [], currentScene = 'overview';
+
+function setScene(name){
+  currentScene = name;
+  views.forEach(v => v.classList.toggle('active', v.dataset.view === name));
+  sceneItems.forEach(s => s.classList.toggle('active', s.dataset.scene === name));
+  const tabMap = {overview:'overview', projects:'projects', mcp:'mcp', settings:'settings'};
+  tabItems.forEach(t => t.classList.toggle('active', t.dataset.tab === (tabMap[name] || '')));
+  const hideTab = ['claude','codex','preview'].includes(name);
+  tabbarWrap.style.display = hideTab ? 'none' : 'flex';
+  const active = document.querySelector(`.view[data-view="${name}"] .scroll`);
+  if(active) active.scrollTop = 0;
+}
+sceneItems.forEach(item => item.addEventListener('click', () => { stopDemo(); setScene(item.dataset.scene); }));
+tabItems.forEach(tab => tab.addEventListener('click', () => { stopDemo(); setScene(tab.dataset.tab); }));
+document.querySelectorAll('[data-goto]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); stopDemo(); setScene(el.dataset.goto); }));
+document.getElementById('fabBtn').addEventListener('click', () => { stopDemo(); setScene('mcp'); showToast('打开 MCP 与 Skills 管理'); });
+document.querySelectorAll('.switch').forEach(sw => sw.addEventListener('click', e => { e.stopPropagation(); sw.classList.toggle('on'); }));
+
+document.querySelectorAll('[data-approve]').forEach(btn => {
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const type = btn.dataset.approve;
+    const bar = btn.closest('.inline-approval, .focus-bottom');
+    if(type === 'allow'){
+      showToast('已允许一次：编辑 SessionView.swift');
+      if(bar && bar.id === 'overviewApprovalActions') bar.innerHTML = '<span class="edit-file">已允许一次 · 正在应用修改</span><span class="status-tag ok">已批准</span>';
+      else if(bar && bar.id === 'claudeApprovalBar') bar.innerHTML = '<div class="ia-info"><span class="status-tag ok">已允许一次</span><div class="ia-sub" style="margin-left:6px">SessionView.swift 已应用修改</div></div>';
+      else if(bar) bar.innerHTML = '<span class="edit-file" style="color:var(--text2)">已允许一次</span><span class="status-tag ok">已批准</span>';
+    } else {
+      showToast('已拒绝本次文件修改');
+      if(bar && bar.id === 'claudeApprovalBar') bar.innerHTML = '<div class="ia-info"><span class="status-tag off">已拒绝</span><div class="ia-sub" style="margin-left:6px">未修改 SessionView.swift</div></div>';
+      else if(bar) bar.innerHTML = '<span class="edit-file" style="color:var(--text2)">已拒绝本次操作</span><span class="status-tag off">未执行</span>';
+    }
+  });
+});
+
+document.querySelectorAll('[data-chat-input]').forEach(inp => {
+  inp.addEventListener('keydown', e => {
+    if(e.key === 'Enter' && inp.value.trim()){
+      const txt = inp.value.trim(); inp.value = '';
+      showToast('已发送到电脑端 ' + (inp.dataset.chatInput === 'claude' ? 'Claude Code' : 'Codex'));
+      const scroll = inp.closest('.view').querySelector('.scroll');
+      const bubble = document.createElement('div'); bubble.className = 'user-bubble'; bubble.textContent = txt;
+      scroll.appendChild(bubble); scroll.scrollTop = scroll.scrollHeight;
+    }
+  });
+});
+
+const demoSeq = [
+  {scene:'overview', msg:'1/6 会话总览：查看待审批与进行中任务'},
+  {scene:'claude', msg:'2/6 Claude Code：查看 SessionView.swift diff'},
+  {scene:'codex', msg:'3/6 Codex 对话：运行单元测试与上下文余量'},
+  {scene:'mcp', msg:'4/6 MCP 与 Skills：启停服务器与 OAuth'},
+  {scene:'preview', msg:'5/6 预览与批注：SSH 打开页面并点选元素'},
+  {scene:'settings', msg:'6/6 断线续写：按会话保留草稿与分支'}
+];
+const playBtn = document.getElementById('playBtn');
+playBtn.addEventListener('click', () => {
+  if(demoRunning){ stopDemo(); return; }
+  demoRunning = true; playBtn.classList.add('playing');
+  playBtn.innerHTML = '❚❚ <span>停止演示</span>';
+  demoSeq.forEach((step, idx) => {
+    const t = setTimeout(() => {
+      if(!demoRunning) return;
+      setScene(step.scene); showToast(step.msg);
+      if(idx === demoSeq.length - 1){ const end = setTimeout(() => stopDemo(), 1800); demoTimers.push(end); }
+    }, idx * 1650);
+    demoTimers.push(t);
+  });
+});
+function stopDemo(){ demoRunning = false; demoTimers.forEach(clearTimeout); demoTimers = []; playBtn.classList.remove('playing'); playBtn.innerHTML = '▶ <span>播放演示</span>'; }
+document.getElementById('resetBtn').addEventListener('click', () => { stopDemo(); setScene('overview'); showToast('已重置原型状态'); });
+
+let toastTimer;
+function showToast(msg){ const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2000); }
+</script>
+</body>
+</html>

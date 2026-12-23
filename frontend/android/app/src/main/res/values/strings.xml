@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Codex Remote</string>
+    <string name="title_activity_main">Codex Remote</string>
+    <string name="package_name">com.codexremote.app</string>
+    <string name="custom_url_scheme">com.codexremote.app</string>
+    <string name="widget_description">实时监控宿主机 Codex 任务执行进度与待审批提醒</string>
+</resources>

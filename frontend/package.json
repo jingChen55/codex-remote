@@ -1,0 +1,64 @@
+{
+  "name": "codex-remote-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "build:mac": "npm run build && electron-builder --mac dmg dir --arm64",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "preview": "vite preview --host 0.0.0.0 --port 4173"
+  },
+  "build": {
+    "appId": "com.codexremote.desktop",
+    "productName": "Codex Remote",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "desktop/main.cjs",
+      "desktop/preload.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "desktop/bin/agentd",
+        "to": "bin/agentd"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Codex Remote 需要访问摄像头（支持 iPhone 连续互通相机）以扫描设备配对二维码。"
+      },
+      "target": [
+        "dmg",
+        "dir"
+      ],
+      "identity": null
+    }
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@types/qrcode": "^1.5.6",
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}

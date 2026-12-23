@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+staged_files="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [[ -z "$staged_files" ]]; then
+  exit 0
+fi
+
+fail() {
+  echo "[pre-commit] BLOCKED: $1" >&2
+  exit 1
+}
+
+# 1. Block forbidden files (secrets, databases, OS junk, runtime data)
+while IFS= read -r file; do
+  base="$(basename "$file")"
+  case "$base" in
+    .DS_Store|*.pem|*.key|*.sqlite|*.sqlite-*|*.db|*.db-*|*keystore*)
+      fail "forbidden file staged: $file"
+      ;;
+    .env|.env.*)
+      if [[ "$base" != *.example ]]; then
+        fail "secret environment file staged: $file"
+      fi
+      ;;
+  esac
+  if [[ "$file" == data/* && "$file" != "data/.gitkeep" ]]; then
+    fail "runtime data file staged under data/: $file"
+  fi
+done <<< "$staged_files"
+
+# 2. Scan added lines for obvious private key blocks or hardcoded secrets
+added_lines="$(git diff --cached -U0 -- . ':(exclude)*_test.go' ':(exclude)*.test.*' ':(exclude)*.md' ':(exclude).githooks/*' | grep '^+' | grep -v '^+++' || true)"
+if echo "$added_lines" | grep -Eq '-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----'; then
+  fail "private key material detected in staged diff"
+fi
+if echo "$added_lines" | grep -Eq '(API_SECRET|PRIVATE_KEY|SECRET_KEY)=[A-Za-z0-9/_-]{20,}'; then
+  fail "possible hardcoded secret detected in staged diff"
+fi
+
+# 3. Go backend checks (if staged .go files exist under backend/)
+staged_go="$(echo "$staged_files" | grep -E '^backend/.*\.go$' || true)"
+if [[ -n "$staged_go" && -f "$repo_root/backend/go.mod" ]]; then
+  echo "[pre-commit] Checking Go backend..."
+  unformatted="$(echo "$staged_go" | xargs gofmt -l)"
+  if [[ -n "$unformatted" ]]; then
+    fail "gofmt required on:\n$unformatted"
+  fi
+  (cd "$repo_root/backend" && go vet ./...)
+fi
+
+# 4. Python backend checks (if staged .py files exist under backend/ and ruff is installed)
+staged_py="$(echo "$staged_files" | grep -E '^backend/.*\.py$' || true)"
+if [[ -n "$staged_py" ]] && command -v ruff >/dev/null 2>&1; then
+  echo "[pre-commit] Checking Python backend with ruff..."
+  echo "$staged_py" | xargs ruff check
+fi
+
+# 5. Frontend checks (if staged files exist under frontend/ and package.json exists)
+staged_fe="$(echo "$staged_files" | grep -E '^frontend/' || true)"
+if [[ -n "$staged_fe" && -f "$repo_root/frontend/package.json" ]]; then
+  echo "[pre-commit] Checking frontend..."
+  (
+    cd "$repo_root/frontend"
+    if node -e 'const p=require("./package.json"); process.exit(p.scripts?.lint ? 0 : 1)'; then
+      npm run lint
+    fi
+    if node -e 'const p=require("./package.json"); process.exit(p.scripts?.test ? 0 : 1)'; then
+      npm run test
+    fi
+  )
+fi
+
+echo "[pre-commit] All checks passed."

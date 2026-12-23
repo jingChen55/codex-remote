@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Codex Remote — 私有双端 Codex 控制面</title>
+  <meta name="description" content="把本机运行的 Codex 装进手机。不经任何第三方中继，支持通知栏直接审批、桌面任务小组件与家庭局域网/5G安全通道无缝切换。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23141413'/%3E%3Cpolyline points='18,22 30,32 18,42' fill='none' stroke='%23FCFCFA' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cline x1='33' y1='42' x2='46' y2='42' stroke='%23FCFCFA' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='45' cy='22' r='3.5' fill='%231D7A4A'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --canvas: #eeede8;
+      --canvas-deep: #e4e2da;
+      --surface: #ffffff;
+      --surface-soft: #f6f5f1;
+      --ink: #141413;
+      --ink-secondary: #585752;
+      --ink-muted: #8a8881;
+      --border: rgba(20, 20, 19, 0.09);
+      --border-strong: rgba(20, 20, 19, 0.16);
+      --green: #1d7a4a;
+      --green-soft: #e3f4eb;
+      --amber: #b85616;
+      --amber-soft: #fdf0e4;
+      --red: #c23232;
+      --red-soft: #fceaea;
+      --shadow-card: 0 2px 12px rgba(20, 20, 19, 0.05), 0 1px 2px rgba(20, 20, 19, 0.03);
+      --shadow-stage: 0 24px 64px rgba(20, 20, 19, 0.10), 0 2px 8px rgba(20, 20, 19, 0.05);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-sm: 10px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      background: var(--canvas);
+      color: var(--ink);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* Navigation */
+    .nav-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(238, 237, 232, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--ink);
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      font-size: 14.5px;
+      color: var(--ink-secondary);
+      font-weight: 500;
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--ink);
+      color: #fcfcfa;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      transition: transform 0.14s ease, background 0.14s ease;
+    }
+
+    .btn-primary:hover {
+      background: #292926;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      transition: background 0.14s ease, transform 0.14s ease;
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-soft);
+      transform: translateY(-1px);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 84px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.15fr);
+      gap: 48px;
+      align-items: center;
+    }
+
+    .hero-copy h1 {
+      font-size: clamp(36px, 4.6vw, 56px);
+      line-height: 1.12;
+      font-weight: 760;
+      letter-spacing: -0.035em;
+      color: var(--ink);
+      max-width: 14ch;
+    }
+
+    .hero-lead {
+      margin-top: 22px;
+      font-size: 17px;
+      line-height: 1.68;
+      color: var(--ink-secondary);
+      max-width: 48ch;
+    }
+
+    .hero-cta {
+      margin-top: 32px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .hero-cta .btn-primary,
+    .hero-cta .btn-secondary {
+      padding: 13px 24px;
+      font-size: 15px;
+    }
+
+    .hero-facts {
+      margin-top: 34px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .fact-item b {
+      display: block;
+      font-size: 15px;
+      font-weight: 680;
+      color: var(--ink);
+    }
+
+    .fact-item span {
+      display: block;
+      margin-top: 3px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+    }
+
+    /* Interactive Dual-Device Stage (The One Memorable Centerpiece) */
+    .stage-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-stage);
+      overflow: hidden;
+    }
+
+    .stage-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .route-switch {
+      display: inline-flex;
+      background: var(--canvas-deep);
+      padding: 3px;
+      border-radius: 999px;
+      gap: 2px;
+    }
+
+    .route-btn {
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .route-btn.active {
+      background: var(--ink);
+      color: #fcfcfa;
+    }
+
+    .route-readout {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      flex: none;
+    }
+
+    .live-dot.amber {
+      background: var(--amber);
+    }
+
+    .stage-body {
+      padding: 20px;
+      background: #f3f2ed;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    /* Simulated Mac Host Pane */
+    .mac-pane {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .mac-head {
+      padding: 10px 13px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .mac-dots {
+      display: inline-flex;
+      gap: 5px;
+    }
+
+    .mac-dots i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #dcdad3;
+      display: block;
+    }
+
+    .mac-log {
+      padding: 14px;
+      font-size: 12.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .log-user {
+      align-self: flex-end;
+      background: var(--ink);
+      color: #fcfcfa;
+      padding: 8px 11px;
+      border-radius: 12px 12px 4px 12px;
+      font-size: 12.5px;
+      max-width: 90%;
+    }
+
+    .log-agent {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 11px;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+
+    .log-cmd {
+      margin-top: 7px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: #171716;
+      color: #f3f2ed;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .log-state {
+      margin-top: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .log-state.pending {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .log-state.approved {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .log-state.rejected {
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    /* Simulated Mobile Lock/Notification & Widget Pane */
+    .phone-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .notif-card {
+      background: #1d1d1b;
+      color: #fcfcfa;
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 10px 24px rgba(20, 20, 19, 0.16);
+    }
+
+    .notif-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: rgba(252, 252, 250, 0.65);
+      margin-bottom: 8px;
+    }
+
+    .notif-app {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #fcfcfa;
+      font-weight: 600;
+    }
+
+    .notif-title {
+      font-size: 13.5px;
+      font-weight: 650;
+      margin-bottom: 4px;
+    }
+
+    .notif-cmd {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: rgba(252, 252, 250, 0.78);
+      word-break: break-all;
+    }
+
+    .notif-actions {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .notif-btn {
+      padding: 7px 0;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: center;
+      transition: opacity 0.14s ease, transform 0.12s ease;
+    }
+
+    .notif-btn:hover {
+      opacity: 0.9;
+    }
+
+    .notif-btn.run {
+      background: #fcfcfa;
+      color: var(--ink);
+    }
+
+    .notif-btn.deny {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fcfcfa;
+    }
+
+    .notif-done {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: rgba(252, 252, 250, 0.82);
+    }
+
+    .notif-reset {
+      color: #fcfcfa;
+      text-decoration: underline;
+      font-size: 12px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .widget-mock {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px 15px;
+      box-shadow: var(--shadow-card);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .widget-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .widget-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .widget-pill.warn {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .widget-task {
+      margin-top: 8px;
+    }
+
+    .widget-task b {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 680;
+    }
+
+    .widget-task span {
+      display: block;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    .widget-track {
+      margin-top: 10px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--canvas-deep);
+      overflow: hidden;
+    }
+
+    .widget-fill {
+      height: 100%;
+      width: 65%;
+      border-radius: 999px;
+      background: var(--amber);
+      transition: width 0.3s ease, background 0.3s ease;
+    }
+
+    .widget-fill.done {
+      width: 100%;
+      background: var(--green);
+    }
+
+    .widget-fill.stopped {
+      width: 100%;
+      background: var(--red);
+    }
+
+    /* Sections */
+    .section {
+      padding: 84px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-head {
+      max-width: 720px;
+      margin-bottom: 44px;
+    }
+
+    .section-head h2 {
+      font-size: clamp(26px, 3.2vw, 38px);
+      line-height: 1.18;
+      font-weight: 740;
+      letter-spacing: -0.03em;
+    }
+
+    .section-head p {
+      margin-top: 12px;
+      font-size: 16px;
+      color: var(--ink-secondary);
+      line-height: 1.65;
+    }
+
+    /* Editorial Feature Splits */
+    .feature-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .feature-split {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 36px;
+      box-shadow: var(--shadow-card);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+      gap: 40px;
+      align-items: center;
+    }
+
+    .feature-copy h3 {
+      font-size: 24px;
+      font-weight: 720;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .feature-copy p {
+      margin-top: 12px;
+      font-size: 15.5px;
+      color: var(--ink-secondary);
+      line-height: 1.7;
+    }
+
+    .feature-list {
+      margin-top: 20px;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .feature-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14.5px;
+      color: var(--ink);
+    }
+
+    .feature-list li svg {
+      margin-top: 3px;
+      color: var(--green);
+      flex: none;
+    }
+
+    /* Permission Matrix Visual */
+    .perm-board {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .perm-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .perm-row.featured {
+      border-color: var(--ink);
+    }
+
+    .perm-row b {
+      display: block;
+      font-size: 14.5px;
+      font-weight: 680;
+    }
+
+    .perm-row span {
+      display: block;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    .perm-code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      background: var(--surface-soft);
+      color: var(--ink-secondary);
+      padding: 4px 9px;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+
+    /* Architecture Band */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .arch-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px 30px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .arch-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 650;
+      margin-bottom: 16px;
+    }
+
+    .arch-tag.lan {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .arch-tag.tunnel {
+      background: var(--surface-soft);
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+
+    .arch-card h3 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .arch-card p {
+      margin-top: 10px;
+      font-size: 14.5px;
+      color: var(--ink-secondary);
+      line-height: 1.68;
+    }
+
+    .arch-endpoint {
+      margin-top: 18px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--ink);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Setup Steps (Genuine Sequence) */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      margin-bottom: 36px;
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 24px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .step-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #fcfcfa;
+      font-size: 13px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+    }
+
+    .step-card h4 {
+      font-size: 16.5px;
+      font-weight: 680;
+      margin-bottom: 8px;
+    }
+
+    .step-card p {
+      font-size: 14px;
+      color: var(--ink-secondary);
+      line-height: 1.62;
+    }
+
+    /* Download Banner */
+    .download-panel {
+      background: var(--ink);
+      color: #fcfcfa;
+      border-radius: var(--radius-lg);
+      padding: 40px 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+
+    .download-panel h2 {
+      font-size: 28px;
+      font-weight: 740;
+      letter-spacing: -0.025em;
+    }
+
+    .download-panel p {
+      margin-top: 8px;
+      font-size: 15px;
+      color: rgba(252, 252, 250, 0.72);
+      max-width: 48ch;
+    }
+
+    .download-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #fcfcfa;
+      color: var(--ink);
+      padding: 13px 22px;
+      border-radius: 999px;
+      font-size: 14.5px;
+      font-weight: 650;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+
+    .btn-light:hover {
+      transform: translateY(-1px);
+      opacity: 0.94;
+    }
+
+    .btn-ghost-dark {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.11);
+      color: #fcfcfa;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 13px 22px;
+      border-radius: 999px;
+      font-size: 14.5px;
+      font-weight: 600;
+      transition: background 0.14s ease;
+    }
+
+    .btn-ghost-dark:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    /* Footer */
+    footer {
+      padding: 36px 0 54px;
+      border-top: 1px solid var(--border);
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 22px;
+    }
+
+    .footer-links a:hover {
+      color: var(--ink);
+    }
+
+    @media (max-width: 960px) {
+      .hero-grid,
+      .feature-split,
+      .arch-grid,
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        padding: 40px 0 56px;
+      }
+
+      .stage-body {
+        grid-template-columns: 1fr;
+      }
+
+      .feature-split {
+        padding: 24px;
+        gap: 24px;
+      }
+
+      .download-panel {
+        padding: 28px 24px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .container {
+        padding: 0 18px;
+      }
+
+      .nav-links {
+        display: none;
+      }
+
+      .hero-facts {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav-wrap">
+    <div class="container nav">
+      <a href="#" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <polyline points="5 8 11 12.5 5 17" stroke="#FCFCFA" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+            <line x1="13" y1="17" x2="19" y2="17" stroke="#FCFCFA" stroke-width="2.3" stroke-linecap="round" />
+            <circle cx="18.5" cy="7.5" r="2.2" fill="#1D7A4A" />
+          </svg>
+        </span>
+        <span>Codex Remote</span>
+      </a>
+
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#capabilities">核心能力</a>
+        <a href="#network">无缝切网</a>
+        <a href="#download">快速开始</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn-secondary" href="https://github.com/jingChen55/codex-remote" target="_blank" rel="noreferrer">GitHub</a>
+        <a class="btn-primary" href="#download">下载 v0.1.0</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>离开电脑，依然掌控本机 Codex</h1>
+          <p class="hero-lead">
+            把运行在 Mac 上的真实 Codex 会话同步到手机。不经任何第三方业务中继，回家自动走家庭局域网直连，出门自动切 Tailscale 安全通道，高危命令在通知栏直接拍板。
+          </p>
+          <div class="hero-cta">
+            <a class="btn-primary" href="https://github.com/jingChen55/codex-remote/releases/tag/v0.1.0" target="_blank" rel="noreferrer">
+              下载 macOS 版（Apple Silicon）
+            </a>
+            <a class="btn-secondary" href="https://github.com/jingChen55/codex-remote/releases/tag/v0.1.0" target="_blank" rel="noreferrer">
+              下载 Android 安装包
+            </a>
+          </div>
+
+          <div class="hero-facts">
+            <div class="fact-item">
+              <b>零第三方中继</b>
+              <span>代码、对话与密钥始终留在你自己的设备</span>
+            </div>
+            <div class="fact-item">
+              <b>通知栏直接审批</b>
+              <span>不打开 App 就能点运行或拒绝命令</span>
+            </div>
+            <div class="fact-item">
+              <b>局域网与 5G 漫游</b>
+              <span>回家毫秒直连，出门自动切安全隧道</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Live Dual-Device Stage -->
+        <div class="stage-shell" aria-label="双端协同交互演示">
+          <div class="stage-bar">
+            <div class="route-switch" role="tablist" aria-label="切换网络环境">
+              <button type="button" class="route-btn active" id="btn-lan" role="tab" aria-selected="true">家庭 Wi-Fi 局域网</button>
+              <button type="button" class="route-btn" id="btn-5g" role="tab" aria-selected="false">外部 5G 安全通道</button>
+            </div>
+            <div class="route-readout" id="route-readout">
+              <span class="live-dot" id="route-dot"></span>
+              <span id="route-text">192.168.13.76:7682 · 6ms</span>
+            </div>
+          </div>
+
+          <div class="stage-body">
+            <div class="mac-pane">
+              <div class="mac-head">
+                <span class="mac-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>本机 Mac · codex app-server</span>
+              </div>
+              <div class="mac-log">
+                <div class="log-user">帮我整理发布脚本并推送到远程主分支</div>
+                <div class="log-agent">
+                  <div>准备执行终端命令，等待已授权设备确认：</div>
+                  <div class="log-cmd">git push origin main --force</div>
+                  <div class="log-state pending" id="mac-state">等待 Galaxy S23 审批</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="phone-pane">
+              <div class="notif-card" id="notif-card">
+                <div class="notif-top">
+                  <span class="notif-app">
+                    <span class="live-dot amber" id="notif-dot"></span>
+                    Codex Remote
+                  </span>
+                  <span>刚刚</span>
+                </div>
+                <div class="notif-title" id="notif-title">[高危] Codex 请求执行命令</div>
+                <div class="notif-cmd">git push origin main --force</div>
+                <div class="notif-actions" id="notif-actions">
+                  <button type="button" class="notif-btn run" id="demo-approve">运行</button>
+                  <button type="button" class="notif-btn deny" id="demo-reject">拒绝</button>
+                </div>
+                <div class="notif-done" id="notif-done" hidden>
+                  <span id="notif-done-text">已回传决策</span>
+                  <button type="button" class="notif-reset" id="demo-reset">再演示一次</button>
+                </div>
+              </div>
+
+              <div class="widget-mock">
+                <div class="widget-head">
+                  <span>桌面小组件</span>
+                  <span class="widget-pill warn" id="widget-pill">待审批 1</span>
+                </div>
+                <div class="widget-task">
+                  <b>整理发布脚本并推送</b>
+                  <span id="widget-sub">codex-remote · 等你确认</span>
+                </div>
+                <div class="widget-track">
+                  <div class="widget-fill" id="widget-fill"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="capabilities">
+      <div class="container">
+        <div class="section-head">
+          <h2>为真实开发流设计，而不是套壳聊天框</h2>
+          <p>
+            直连宿主机原生 <code style="font-family: var(--font-mono); font-size: 14px;">codex app-server</code>，模型列表、MCP 服务、Skills、工作区 Git Diff 与审批策略全部与本机 Codex 保持一致。
+          </p>
+        </div>
+
+        <div class="feature-stack">
+          <article class="feature-split">
+            <div class="feature-copy">
+              <h3>真实 Agent 权限与沙箱分级</h3>
+              <p>
+                在手机或桌面输入栏一键切换当前会话权限，直接下发给 Codex 原生沙箱与审批策略，彻底告别“全放行不放心、全拦截太烦人”。
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <span>拦截全部 5 类原生审批回调（命令、文件补丁与额外权限申请）</span>
+                </li>
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <span>高危操作二次确认，每次批准或拒绝均写入不可篡改审计日志</span>
+                </li>
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <span>设备丢失时可一键吊销令牌并删除记录，立刻失效</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="perm-board" aria-label="三档真实权限策略">
+              <div class="perm-row">
+                <div>
+                  <b>只读模式</b>
+                  <span>仅分析代码，修改文件与执行命令逐条审批</span>
+                </div>
+                <span class="perm-code">readOnly + untrusted</span>
+              </div>
+              <div class="perm-row featured">
+                <div>
+                  <b>默认权限（工作区可写）</b>
+                  <span>工作区内正常开发，高风险命令实时推送审批</span>
+                </div>
+                <span class="perm-code">workspaceWrite + on-request</span>
+              </div>
+              <div class="perm-row">
+                <div>
+                  <b>完全访问（无沙箱）</b>
+                  <span>自动放行命令与写入，适合受控环境全自动跑批</span>
+                </div>
+                <span class="perm-code">dangerFullAccess + never</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="feature-split">
+            <div class="feature-copy">
+              <h3>手机不亮屏也能盯进度、快拍板</h3>
+              <p>
+                针对 Android 原生深度适配：后台轻量监听服务配合通知栏内联操作与桌面小组件，日常离开工位时无需反复解锁切进 App。
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <span>通知栏横幅直接点「运行」或「拒绝」，后台回写宿主机不拉起页面</span>
+                </li>
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <span>桌面「Codex 任务监控」小组件实时展示活跃任务与审批计数</span>
+                </li>
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <span>断线续写与 <code style="font-family: var(--font-mono); font-size: 13px;">lastSeq</code> 增量游标，切网重连不丢一条消息</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="perm-board">
+              <div class="perm-row">
+                <div>
+                  <b>草稿按会话双端保存</b>
+                  <span>本地即时落盘 + 380ms 防抖同步至宿主机</span>
+                </div>
+                <span class="perm-code">autoDraftSync</span>
+              </div>
+              <div class="perm-row">
+                <div>
+                  <b>扫码一键绑定真机</b>
+                  <span>5 分钟一次性 6 位配对码，自动识别真实手机名</span>
+                </div>
+                <span class="perm-code">SHA-256 Token</span>
+              </div>
+              <div class="perm-row">
+                <div>
+                  <b>附件上传与本地网页批注</b>
+                  <span>直接传截图或代码文件，给本机预览页写修改批注</span>
+                </div>
+                <span class="perm-code">WebView + Diff</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="network">
+      <div class="container">
+        <div class="section-head">
+          <h2>回家自动局域网，出门自动安全通道</h2>
+          <p>
+            已授权设备连上任意一条链路后，自动学习宿主机全部可用地址，按网络环境静默切换，全程 Fail-Closed 令牌鉴权。
+          </p>
+        </div>
+
+        <div class="arch-grid">
+          <div class="arch-card">
+            <span class="arch-tag lan">
+              <span class="live-dot"></span>
+              家庭 Wi-Fi 优先
+            </span>
+            <h3>局域网 Fail-Closed 直连</h3>
+            <p>
+              回到家连上 Wi-Fi，前后台自动探测局域网端口。只要 900ms 内响应，立刻升级为局域网直连，流式输出与审批延迟低至个位数毫秒；未带有效设备令牌的局域网请求一律返回 401。
+            </p>
+            <div class="arch-endpoint">
+              <span>http://192.168.x.x:7682</span>
+              <span style="color: var(--green); font-weight: 600;">延迟 &lt; 10ms</span>
+            </div>
+          </div>
+
+          <div class="arch-card">
+            <span class="arch-tag tunnel">外部 4G / 5G / 公共 Wi-Fi</span>
+            <h3>内嵌 Tailscale Funnel 加密隧道</h3>
+            <p>
+              走出家门切到 4G/5G 时自动容灾切回内嵌 <code style="font-family: var(--font-mono); font-size: 13px;">tsnet</code> HTTPS/WSS 通道。强制 HTTP/1.1 WebSocket 升级、15 秒心跳看门狗与亮屏秒重连，手机无需额外安装 VPN 客户端。
+            </p>
+            <div class="arch-endpoint">
+              <span>https://codex-remote.&lt;tailnet&gt;.ts.net</span>
+              <span style="color: var(--ink-secondary); font-weight: 600;">TLS 端到端加密</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="download">
+      <div class="container">
+        <div class="section-head">
+          <h2>三步完成双端配对</h2>
+          <p>桌面端内置完整 <code style="font-family: var(--font-mono); font-size: 14px;">agentd</code> 守护进程与安全隧道引擎，无需手工配置服务器。</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <h4>打开 Mac 桌面端</h4>
+            <p>安装并启动 Codex Remote.app，自动拉起本机 <code style="font-family: var(--font-mono); font-size: 12.5px;">agentd</code> 并接入你已有的 Codex 会话与模型。</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <h4>开启远程安全通道</h4>
+            <p>在桌面端一键开启 Tailscale 远程通道并完成一次授权登录，即可获得专属 HTTPS 公网入口。</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <h4>手机扫码即刻同步</h4>
+            <p>打开 Android 端扫一扫桌面端配对二维码，自动记住家庭局域网与远程隧道双路由。</p>
+          </div>
+        </div>
+
+        <div class="download-panel">
+          <div>
+            <h2>立即体验 Codex Remote v0.1.0</h2>
+            <p>提供 Apple Silicon macOS 安装包与 Android APK，源码与发布包均托管在你的 GitHub 仓库。</p>
+          </div>
+          <div class="download-btns">
+            <a class="btn-light" href="https://github.com/jingChen55/codex-remote/releases/tag/v0.1.0" target="_blank" rel="noreferrer">
+              下载 macOS (.dmg)
+            </a>
+            <a class="btn-ghost-dark" href="https://github.com/jingChen55/codex-remote/releases/tag/v0.1.0" target="_blank" rel="noreferrer">
+              下载 Android (.apk)
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>Codex Remote · 私有、零中继的双端 Agent 控制面</div>
+      <div class="footer-links">
+        <a href="https://github.com/jingChen55/codex-remote" target="_blank" rel="noreferrer">源码仓库</a>
+        <a href="https://github.com/jingChen55/codex-remote/releases/tag/v0.1.0" target="_blank" rel="noreferrer">Release v0.1.0</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const btnLan = document.getElementById('btn-lan');
+      const btn5g = document.getElementById('btn-5g');
+      const routeText = document.getElementById('route-text');
+
+      const btnApprove = document.getElementById('demo-approve');
+      const btnReject = document.getElementById('demo-reject');
+      const btnReset = document.getElementById('demo-reset');
+      const notifActions = document.getElementById('notif-actions');
+      const notifDone = document.getElementById('notif-done');
+      const notifDoneText = document.getElementById('notif-done-text');
+      const notifDot = document.getElementById('notif-dot');
+      const macState = document.getElementById('mac-state');
+      const widgetPill = document.getElementById('widget-pill');
+      const widgetSub = document.getElementById('widget-sub');
+      const widgetFill = document.getElementById('widget-fill');
+
+      function setRoute(mode) {
+        const isLan = mode === 'lan';
+        btnLan.classList.toggle('active', isLan);
+        btn5g.classList.toggle('active', !isLan);
+        btnLan.setAttribute('aria-selected', String(isLan));
+        btn5g.setAttribute('aria-selected', String(!isLan));
+        routeText.textContent = isLan
+          ? '192.168.13.76:7682 · 6ms'
+          : 'codex-remote.tail301b67.ts.net · 420ms';
+      }
+
+      function setDecision(state) {
+        if (state === 'pending') {
+          notifActions.hidden = false;
+          notifDone.hidden = true;
+          notifDot.className = 'live-dot amber';
+          macState.className = 'log-state pending';
+          macState.textContent = '等待 Galaxy S23 审批';
+          widgetPill.className = 'widget-pill warn';
+          widgetPill.textContent = '待审批 1';
+          widgetSub.textContent = 'codex-remote · 等你确认';
+          widgetFill.className = 'widget-fill';
+          return;
+        }
+        notifActions.hidden = true;
+        notifDone.hidden = false;
+        if (state === 'approved') {
+          notifDot.className = 'live-dot';
+          notifDoneText.textContent = '已批准运行（未打开 App）';
+          macState.className = 'log-state approved';
+          macState.textContent = 'Galaxy S23 已批准 · 执行完成';
+          widgetPill.className = 'widget-pill';
+          widgetPill.textContent = '已连接';
+          widgetSub.textContent = 'codex-remote · 已完成 / 空闲';
+          widgetFill.className = 'widget-fill done';
+        } else {
+          notifDot.className = 'live-dot amber';
+          notifDoneText.textContent = '已拒绝执行（未打开 App）';
+          macState.className = 'log-state rejected';
+          macState.textContent = 'Galaxy S23 已拒绝 · 进程未创建';
+          widgetPill.className = 'widget-pill';
+          widgetPill.textContent = '已连接';
+          widgetSub.textContent = 'codex-remote · 已拦截高危命令';
+          widgetFill.className = 'widget-fill stopped';
+        }
+      }
+
+      btnLan.addEventListener('click', () => setRoute('lan'));
+      btn5g.addEventListener('click', () => setRoute('5g'));
+      btnApprove.addEventListener('click', () => setDecision('approved'));
+      btnReject.addEventListener('click', () => setDecision('rejected'));
+      btnReset.addEventListener('click', () => setDecision('pending'));
+    })();
+  </script>
+</body>
+</html>

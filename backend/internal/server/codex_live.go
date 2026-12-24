@@ -481,6 +481,7 @@ func (s *Server) HandleCodexNotification(method string, params json.RawMessage) 
 			SessionID: sid,
 			Role:      "assistant",
 			Kind:      "text",
+			Agent:     "codex",
 			Content:   text,
 		}); err == nil {
 			s.BroadcastEvent(env)
@@ -650,7 +651,7 @@ func (s *Server) HandleCodexServerRequest(id json.RawMessage, method string, par
 		Reason:     reason,
 		Risk:       risk,
 		State:      "pending",
-		RequestID:  "codex_rpc_" + string(id),
+		RequestID:  "codex_rpc_" + strconv.FormatInt(time.Now().UnixNano(), 10) + "_" + string(id),
 	})
 	if err != nil {
 		log.Printf("[agentd] failed to store codex approval request: %v", err)

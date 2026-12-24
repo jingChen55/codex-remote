@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { AgentManagerCard } from './components/AgentManagerCard';
 import { ApprovalCard } from './components/ApprovalCard';
 import { ChatComposer } from './components/ChatComposer';
 import { DesktopWorkbench } from './components/DesktopWorkbench';
@@ -308,6 +309,8 @@ export function App() {
           defaultModel={store.defaultModel}
           defaultReasoningEffort={store.defaultReasoningEffort}
           devices={store.devices}
+          agents={store.agents}
+          agentModelsById={store.agentModelsById}
           tunnelStatus={store.tunnelStatus}
           auditEntries={store.auditEntries}
           syncingCodex={store.syncingCodex}
@@ -345,6 +348,10 @@ export function App() {
           onDeleteDevice={store.deleteDevice}
           onStartTunnel={store.startTunnel}
           onStopTunnel={store.stopTunnel}
+          onScanAgents={store.scanAgents}
+          onCreateAgent={store.createAgent}
+          onToggleAgent={store.toggleAgent}
+          onDeleteAgent={store.deleteAgent}
           onUpdateConn={store.updateConnSettings}
           onToast={store.showToast}
         />
@@ -604,32 +611,41 @@ export function App() {
                         )}
                       </div>
                     ) : (
-                      <div key={m.id} className="assistant-block">
-                        <div className="assistant-head">
-                          <span
-                            className={`agent-ic ${activeSession.agent === 'claude' ? 'claude' : 'codex'}`}
-                            style={{ width: 22, height: 22, borderRadius: 7 }}
-                          >
-                            {activeSession.agent === 'claude' ? <IconClaude size={12} /> : <IconCodex size={12} />}
-                          </span>
-                          <b>{activeSession.agent === 'claude' ? 'Claude Code' : 'Codex'}</b>
-                          <span>#{m.seq}</span>
-                        </div>
-                        <div className="assistant-text">{m.content}</div>
-                        <div className="msg-tools">
-                          <button
-                            type="button"
-                            style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', color: 'inherit' }}
-                            title="复制"
-                            onClick={() => {
-                              void navigator.clipboard?.writeText(m.content);
-                              store.showToast('已复制到剪贴板');
-                            }}
-                          >
-                            <IconCopy size={14} />
-                          </button>
-                        </div>
-                      </div>
+                      (() => {
+                        const msgAgentId = m.agent || activeSession.agent || 'codex';
+                        const msgAgent = store.agents.find((a) => a.id === msgAgentId);
+                        const msgAgentLabel =
+                          msgAgent?.name ||
+                          (msgAgentId === 'claude' ? 'Claude Code' : msgAgentId === 'codex' ? 'Codex' : msgAgentId);
+                        return (
+                          <div key={m.id} className="assistant-block">
+                            <div className="assistant-head">
+                              <span
+                                className={`agent-ic ${msgAgentId === 'claude' ? 'claude' : 'codex'}`}
+                                style={{ width: 22, height: 22, borderRadius: 7 }}
+                              >
+                                {msgAgentId === 'claude' ? <IconClaude size={12} /> : <IconCodex size={12} />}
+                              </span>
+                              <b>{msgAgentLabel}</b>
+                              <span>#{m.seq}</span>
+                            </div>
+                            <div className="assistant-text">{m.content}</div>
+                            <div className="msg-tools">
+                              <button
+                                type="button"
+                                style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', color: 'inherit' }}
+                                title="复制"
+                                onClick={() => {
+                                  void navigator.clipboard?.writeText(m.content);
+                                  store.showToast('已复制到剪贴板');
+                                }}
+                              >
+                                <IconCopy size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()
                     ),
                   )
                 )}
@@ -637,10 +653,16 @@ export function App() {
                 {activeStreaming && (
                   <div className="assistant-block">
                     <div className="assistant-head">
-                      <span className="agent-ic codex" style={{ width: 22, height: 22, borderRadius: 7 }}>
-                        <IconCodex size={12} />
+                      <span
+                        className={`agent-ic ${activeSession.agent === 'claude' ? 'claude' : 'codex'}`}
+                        style={{ width: 22, height: 22, borderRadius: 7 }}
+                      >
+                        {activeSession.agent === 'claude' ? <IconClaude size={12} /> : <IconCodex size={12} />}
                       </span>
-                      <b>Codex</b>
+                      <b>
+                        {store.agents.find((a) => a.id === activeSession.agent)?.name ||
+                          (activeSession.agent === 'claude' ? 'Claude Code' : activeSession.agent || 'Codex')}
+                      </b>
                       <span>正在生成…</span>
                     </div>
                     <div className="assistant-text">{activeStreaming}</div>
@@ -690,6 +712,8 @@ export function App() {
                 <ChatComposer
                   session={activeSession}
                   runningActivity={store.activityBySession[activeSession.id]}
+                  agents={store.agents}
+                  agentModelsById={store.agentModelsById}
                   models={store.models}
                   skills={store.skills}
                   mcpServers={store.mcpServers}
@@ -740,6 +764,15 @@ export function App() {
               <div className="scroll" style={{ paddingBottom: 96 }}>
                 {(mcpTab === 'servers' || mcpTab === 'config') && (
                   <>
+                    <div style={{ padding: '0 14px 12px' }}>
+                      <AgentManagerCard
+                        agents={store.agents}
+                        onScan={store.scanAgents}
+                        onCreate={store.createAgent}
+                        onToggle={store.toggleAgent}
+                        onDelete={store.deleteAgent}
+                      />
+                    </div>
                     <div className="sec-label">宿主机 MCP 服务器</div>
                     <div className="mcp-card">
                       {store.mcpServers.length === 0 ? (
@@ -770,7 +803,11 @@ export function App() {
                                 <span>
                                   {srv.error
                                     ? srv.error.slice(0, 68)
-                                    : `${srv.toolsCount} 个工具${srv.version ? ` · v${srv.version}` : ''}`}
+                                    : `${srv.toolsCount} 个工具${
+                                        srv.version
+                                          ? ` · v${srv.version.length > 12 ? srv.version.slice(0, 8) : srv.version}`
+                                          : ''
+                                      }`}
                                 </span>
                               </div>
                               <span className={`status-tag ${ok ? 'ok' : srv.status === 'auth_required' ? 'warn' : 'off'}`}>
@@ -1596,7 +1633,11 @@ export function App() {
         )}
       </div>
 
-      {store.toast && <div className="toast">{store.toast}</div>}
+      {store.toast && (
+        <div className="toast" role="status" aria-live="polite">
+          {store.toast}
+        </div>
+      )}
     </div>
   );
 }

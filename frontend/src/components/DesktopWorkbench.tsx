@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AgentManagerCard } from './AgentManagerCard';
 import { ApprovalCard } from './ApprovalCard';
 import { ChatComposer } from './ChatComposer';
 import { SimpleMarkdown } from './SimpleMarkdown';
 import {
+  AgentProfile,
   Approval,
   Attachment,
   AuditEntry,
@@ -42,6 +44,8 @@ interface DesktopWorkbenchProps {
   defaultModel: string;
   defaultReasoningEffort: string;
   devices: PairedDevice[];
+  agents: AgentProfile[];
+  agentModelsById: Record<string, { models: CodexModel[]; defaultModel: string; defaultReasoningEffort: string }>;
   tunnelStatus: TunnelStatus | null;
   auditEntries: AuditEntry[];
   syncingCodex: boolean;
@@ -65,13 +69,17 @@ interface DesktopWorkbenchProps {
   onDraftChange: (v: string) => void;
   onSend: (content: string, attachments: Attachment[]) => Promise<void>;
   onUploadFile: (file: File) => Promise<Attachment>;
-  onUpdateModel: (patch: { model?: string; reasoningEffort?: string; permissionMode?: string; state?: string }) => Promise<void>;
+  onUpdateModel: (patch: { agent?: string; model?: string; reasoningEffort?: string; permissionMode?: string; state?: string }) => Promise<void>;
   onDecideApproval: (id: string, decision: 'approved' | 'rejected') => Promise<void>;
   onOpenPairing: (mode: 'host' | 'claim') => void;
   onRevokeDevice: (id: string) => Promise<void>;
   onDeleteDevice: (id: string) => Promise<void>;
   onStartTunnel: (opts?: { hostname?: string; authKey?: string; funnel?: boolean }) => Promise<TunnelStatus>;
   onStopTunnel: () => Promise<TunnelStatus>;
+  onScanAgents: () => Promise<AgentProfile[]>;
+  onCreateAgent: (input: { name: string; binary: string; args?: string[]; description?: string; enabled?: boolean }) => Promise<AgentProfile>;
+  onToggleAgent: (id: string, enabled: boolean) => Promise<AgentProfile>;
+  onDeleteAgent: (id: string) => Promise<void>;
   onUpdateConn: (patch: { baseUrl?: string; token?: string; autoDraftSync?: boolean }) => void;
   onToast: (msg: string) => void;
 }
@@ -154,6 +162,7 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
             <button
               className="desk-icon-btn"
               title="同步本机 Codex 线程"
+              aria-label="同步本机 Codex 线程"
               disabled={props.syncingCodex}
               onClick={() => void props.onSyncCodex()}
             >
@@ -240,57 +249,64 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
               const collapsed = !!collapsedProjects[group.key];
               return (
                 <div key={group.key} className="desk-proj-group">
-                  <div
-                    className="desk-proj-head"
-                    title={group.cwd || group.name}
-                    onClick={() =>
-                      setCollapsedProjects((prev) => ({ ...prev, [group.key]: !prev[group.key] }))
-                    }
-                  >
-                    <svg
-                      width="11"
-                      height="11"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{
-                        flex: 'none',
-                        opacity: 0.55,
-                        transform: collapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
-                        transition: 'transform 0.14s ease',
-                      }}
+                  <div className="desk-proj-head-row">
+                    <button
+                      type="button"
+                      className="desk-proj-head"
+                      aria-expanded={!collapsed}
+                      title={group.cwd || group.name}
+                      onClick={() =>
+                        setCollapsedProjects((prev) => ({ ...prev, [group.key]: !prev[group.key] }))
+                      }
                     >
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
-                    <svg
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{ flex: 'none', opacity: 0.65 }}
-                    >
-                      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                    </svg>
-                    <span className="desk-proj-name">{group.name}</span>
-                    <span className="desk-proj-count">{group.sessions.length}</span>
+                      <svg
+                        width="11"
+                        height="11"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        style={{
+                          flex: 'none',
+                          opacity: 0.55,
+                          transform: collapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
+                          transition: 'transform 0.14s ease',
+                        }}
+                      >
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        style={{ flex: 'none', opacity: 0.65 }}
+                      >
+                        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                      </svg>
+                      <span className="desk-proj-name">{group.name}</span>
+                      <span className="desk-proj-count">{group.sessions.length}</span>
+                    </button>
                     <button
                       type="button"
                       className="desk-proj-add"
+                      style={{ marginRight: 6 }}
                       title={`在「${group.name}」中新建线程`}
-                      onClick={(e) => {
-                        e.stopPropagation();
+                      aria-label={`在 ${group.name} 中新建线程`}
+                      onClick={() => {
                         props.onNewSession({ project: group.name, cwd: group.cwd });
                         setSection('chat');
                       }}
                     >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true">
                         <path d="M12 5v14M5 12h14" />
                       </svg>
                     </button>
@@ -301,9 +317,12 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
                       const active = section === 'chat' && props.activeSession?.id === s.id;
                       const isRunning = s.state === 'running';
                       return (
-                        <div
+                        <button
                           key={s.id}
+                          type="button"
                           className={`desk-session-item grouped ${active ? 'active' : ''}`}
+                          style={{ width: 'calc(100% - 20px)', textAlign: 'left' }}
+                          aria-current={active ? 'page' : undefined}
                           onClick={() => {
                             props.onSelectSession(s.id);
                             setSection('chat');
@@ -344,7 +363,7 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
                           <span style={{ fontSize: 11, color: 'var(--text3)', flexShrink: 0 }}>
                             {props.formatRelative(s.updatedAt)}
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                 </div>
@@ -383,7 +402,8 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
               justifyContent: 'space-between',
               gap: 8,
               fontSize: 11,
-              color: '#8a8a85',
+              color: 'var(--text3)',
+              fontVariantNumeric: 'tabular-nums',
             }}
           >
             <span
@@ -396,9 +416,31 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
             >
               {props.hostStatus?.bindAddr || '127.0.0.1:7681'}
             </span>
-            <span style={{ color: props.wsState === 'connected' ? '#2e8b57' : '#b4661e', fontWeight: 550, flexShrink: 0 }}>
-              {props.wsState === 'connected' ? (props.rttMs ? `${props.rttMs}ms` : '已连接') : '重连中'}
-            </span>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              {props.tunnelStatus?.state === 'running' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSection('settings');
+                    setSettingsTab('general');
+                  }}
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    color: 'var(--green)',
+                    background: 'rgba(22, 163, 74, 0.1)',
+                    padding: '1px 6px',
+                    borderRadius: 999,
+                  }}
+                  title={props.tunnelStatus.publicUrl || '4G/5G 远程通道在线'}
+                >
+                  4G/5G
+                </button>
+              )}
+              <span style={{ color: props.wsState === 'connected' ? 'var(--green)' : 'var(--orange)', fontWeight: 550 }}>
+                {props.wsState === 'connected' ? (props.rttMs ? `${props.rttMs}ms` : '已连接') : '重连中'}
+              </span>
+            </div>
           </div>
         </div>
       </aside>
@@ -408,12 +450,12 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
         {section === 'chat' && props.activeSession && (
           <>
             <header className="desk-topbar">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                 <span
                   style={{
                     fontSize: 14,
                     fontWeight: 620,
-                    color: '#171717',
+                    color: 'var(--text)',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
@@ -421,11 +463,33 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
                 >
                   {props.activeSession.title}
                 </span>
+                {props.activeSession.cwd && (
+                  <button
+                    type="button"
+                    className="desk-ghost-btn"
+                    style={{
+                      height: 24,
+                      padding: '0 8px',
+                      fontSize: 11.5,
+                      color: 'var(--text2)',
+                      background: 'var(--soft)',
+                      fontFamily: 'var(--font-mono)',
+                      flexShrink: 0,
+                    }}
+                    title={`点击复制工作目录：${props.activeSession.cwd}`}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(props.activeSession!.cwd);
+                      props.onToast('已复制工作目录路径');
+                    }}
+                  >
+                    {props.activeSession.project || props.activeSession.cwd.split('/').filter(Boolean).pop()}
+                  </button>
+                )}
                 <span
                   style={{
                     fontSize: 11.5,
-                    color: '#737373',
-                    background: '#f4f4f3',
+                    color: 'var(--text2)',
+                    background: 'var(--soft)',
                     padding: '2px 8px',
                     borderRadius: 6,
                     fontFamily: 'var(--font-mono)',
@@ -438,11 +502,12 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
                 <button
+                  type="button"
                   className="desk-ghost-btn"
                   title="生成二维码供手机扫码配对"
                   onClick={() => props.onOpenPairing('host')}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect x="3" y="3" width="7" height="7" rx="1" />
                     <rect x="14" y="3" width="7" height="7" rx="1" />
                     <rect x="3" y="14" width="7" height="7" rx="1" />
@@ -452,11 +517,14 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
                 </button>
 
                 <button
+                  type="button"
                   className={`desk-ghost-btn ${inspectorOpen ? 'active' : ''}`}
                   title={inspectorOpen ? '收起右侧控制面' : '展开右侧控制面（子 Agent、MCP/技能、Diff、审批）'}
+                  aria-label={inspectorOpen ? '收起右侧控制面' : '展开右侧控制面'}
+                  aria-expanded={inspectorOpen}
                   onClick={() => setInspectorOpen((v) => !v)}
                 >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="16" rx="2" />
                     <path d="M15 4v16" />
                   </svg>
@@ -464,13 +532,14 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
                   {props.pendingApprovals.length > 0 && (
                     <span
                       style={{
-                        background: '#d64545',
+                        background: 'var(--red)',
                         color: '#fff',
                         fontSize: 10.5,
                         fontWeight: 650,
                         padding: '0 5px',
                         borderRadius: 999,
                         lineHeight: '16px',
+                        fontVariantNumeric: 'tabular-nums',
                       }}
                     >
                       {props.pendingApprovals.length}
@@ -480,32 +549,31 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
               </div>
             </header>
 
-            <div ref={chatScrollRef} className="scroll" style={{ padding: '24px 28px 16px' }}>
+            <div ref={chatScrollRef} className="scroll" style={{ padding: '28px 32px 20px' }}>
               <div className="desk-center-col">
                 {props.activeMessages.length === 0 ? (
-                  <div style={{ padding: '72px 16px 40px', textAlign: 'center' }}>
-                    <div
-                      style={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 12,
-                        background: '#171717',
-                        color: '#fff',
-                        display: 'inline-grid',
-                        placeItems: 'center',
-                        marginBottom: 14,
-                      }}
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="4 17 10 11 4 5" />
-                        <line x1="12" y1="19" x2="20" y2="19" />
-                      </svg>
-                    </div>
-                    <div style={{ fontSize: 18, fontWeight: 650, color: '#171717', marginBottom: 6 }}>
+                  <div style={{ padding: '80px 16px 40px', textAlign: 'center' }}>
+                    <h2 style={{ fontSize: 20, fontWeight: 650, color: 'var(--text)', marginBottom: 6, textWrap: 'balance' }}>
                       {props.activeSession.project || 'Codex 工作区'}
-                    </div>
-                    <div style={{ fontSize: 13, color: '#737373', fontFamily: 'var(--font-mono)' }}>
+                    </h2>
+                    <div style={{ fontSize: 12.5, color: 'var(--text2)', fontFamily: 'var(--font-mono)' }}>
                       {props.activeSession.cwd || '本机 codex app-server 已就绪'}
+                    </div>
+                    <div className="starter-grid">
+                      {[
+                        '梳理当前仓库目录结构与核心模块',
+                        '检查当前未提交的 Git 改动并做风险审查',
+                        '运行当前项目的测试并汇总结果',
+                      ].map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          className="starter-pill"
+                          onClick={() => props.onDraftChange(prompt)}
+                        >
+                          {prompt}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 ) : (
@@ -594,6 +662,20 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
                       </div>
                     ) : (
                       <div key={m.id} className="desk-msg-wrap">
+                        {m.agent && (m.agent !== 'codex' || props.agents.filter((a) => a.enabled).length > 1) && (
+                          <div
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 600,
+                              color: 'var(--text3)',
+                              marginBottom: 4,
+                              letterSpacing: 0.2,
+                            }}
+                          >
+                            {props.agents.find((a) => a.id === m.agent)?.name ||
+                              (m.agent === 'claude' ? 'Claude Code' : m.agent === 'codex' ? 'Codex' : m.agent)}
+                          </div>
+                        )}
                         <div className="desk-asst-msg" style={{ marginBottom: 4 }}>
                           <SimpleMarkdown text={m.content} />
                         </div>
@@ -603,150 +685,92 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
                   })
                 )}
 
-                {/* Live Detailed Execution Trace (reasoning, commands, stdout, MCP, subagents) */}
+                {/* Minimal Codex Vertical Hairline Execution Timeline */}
                 {executionSteps.length > 0 && (
-                  <div
-                    style={{
-                      marginBottom: 18,
-                      border: '1px solid rgba(0,0,0,0.08)',
-                      borderRadius: 12,
-                      background: '#fafafa',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
-                      style={{
-                        padding: '8px 12px',
-                        borderBottom: '1px solid rgba(0,0,0,0.06)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        fontSize: 12,
-                        color: '#525252',
-                        fontWeight: 600,
-                      }}
-                    >
+                  <div className="exec-timeline">
+                    <div className="exec-timeline-head">
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         {props.activeSession.state === 'running' && (
                           <span className="spin-dot" style={{ width: 10, height: 10 }} />
                         )}
                         <span>
-                          执行过程详情（{executionSteps.length} 步
-                          {props.runningActivity ? ` · ${props.runningActivity}` : ''}）
+                          执行轨迹 · {executionSteps.length} 步
+                          {props.runningActivity ? `（${props.runningActivity}）` : ''}
                         </span>
                       </span>
-                      <span style={{ fontSize: 11, color: '#8a8a85', fontFamily: 'var(--font-mono)' }}>
+                      <span style={{ fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--font-mono)' }}>
                         {props.activeSession.state === 'running' ? '实时流式输出' : '已完成'}
                       </span>
                     </div>
-                    <div style={{ padding: '6px 10px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {executionSteps.slice(-10).map((step) => {
-                        const isRunning = step.status === 'running';
-                        const isFailed = step.status === 'failed';
-                        const kindLabel =
-                          step.kind === 'reasoning'
-                            ? '思考'
-                            : step.kind === 'command'
-                              ? '命令'
-                              : step.kind === 'mcp'
-                                ? 'MCP'
-                                : step.kind === 'subagent'
-                                  ? '子Agent'
-                                  : step.kind === 'file'
-                                    ? '文件'
-                                    : step.kind === 'plan'
-                                      ? '计划'
-                                      : '步骤';
-                        return (
-                          <details
-                            key={step.id}
-                            open={isRunning || step.kind === 'command' || step.kind === 'mcp' || step.kind === 'subagent'}
-                            style={{
-                              background: '#ffffff',
-                              border: '1px solid rgba(0,0,0,0.06)',
-                              borderRadius: 8,
-                              padding: '6px 10px',
-                            }}
-                          >
-                            <summary
-                              style={{
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 8,
-                                fontSize: 12.5,
-                                listStyle: 'none',
-                              }}
-                            >
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                {isRunning && <span className="spin-dot" style={{ width: 9, height: 9 }} />}
-                                <span
-                                  style={{
-                                    fontSize: 10.5,
-                                    fontWeight: 600,
-                                    color: '#525252',
-                                    background: '#f2f2f0',
-                                    padding: '1px 6px',
-                                    borderRadius: 5,
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  {kindLabel}
-                                </span>
-                                <span
-                                  style={{
-                                    fontFamily: step.kind === 'command' || step.kind === 'mcp' ? 'var(--font-mono)' : 'inherit',
-                                    color: '#171717',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                  }}
-                                >
-                                  {step.title}
-                                </span>
-                              </span>
+                    {executionSteps.slice(-10).map((step) => {
+                      const isRunning = step.status === 'running';
+                      const isFailed = step.status === 'failed';
+                      const kindLabel =
+                        step.kind === 'reasoning'
+                          ? '思考'
+                          : step.kind === 'command'
+                            ? '命令'
+                            : step.kind === 'mcp'
+                              ? 'MCP'
+                              : step.kind === 'subagent'
+                                ? '子Agent'
+                                : step.kind === 'file'
+                                  ? '文件'
+                                  : step.kind === 'plan'
+                                    ? '计划'
+                                    : '步骤';
+                      return (
+                        <details
+                          key={step.id}
+                          open={isRunning}
+                          className={`exec-step ${isRunning ? 'running' : isFailed ? 'failed' : 'completed'}`}
+                        >
+                          <summary>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                               <span
                                 style={{
                                   fontSize: 11,
-                                  color: isFailed ? '#d64545' : isRunning ? '#b4661e' : '#2e8b57',
-                                  fontFamily: 'var(--font-mono)',
+                                  fontWeight: 600,
+                                  color: 'var(--text2)',
                                   flexShrink: 0,
                                 }}
                               >
-                                {isRunning
-                                  ? '执行中…'
-                                  : isFailed
-                                    ? `失败${step.exitCode !== undefined ? ` (${step.exitCode})` : ''}`
-                                    : step.durationMs
-                                      ? `${(step.durationMs / 1000).toFixed(1)}s`
-                                      : '完成'}
+                                {kindLabel}
                               </span>
-                            </summary>
-                            {step.output && (
-                              <pre
+                              <span
                                 style={{
-                                  marginTop: 6,
-                                  padding: '8px 10px',
-                                  borderRadius: 6,
-                                  background: '#f6f6f5',
-                                  fontFamily: 'var(--font-mono)',
-                                  fontSize: 11.5,
-                                  lineHeight: 1.5,
-                                  color: '#262626',
-                                  whiteSpace: 'pre-wrap',
-                                  wordBreak: 'break-word',
-                                  maxHeight: 200,
-                                  overflowY: 'auto',
+                                  fontFamily: step.kind === 'command' || step.kind === 'mcp' ? 'var(--font-mono)' : 'inherit',
+                                  color: 'var(--text)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
                                 }}
                               >
-                                {step.output}
-                              </pre>
-                            )}
-                          </details>
-                        );
-                      })}
-                    </div>
+                                {step.title}
+                              </span>
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                color: isFailed ? 'var(--red)' : isRunning ? 'var(--orange)' : 'var(--text3)',
+                                fontFamily: 'var(--font-mono)',
+                                fontVariantNumeric: 'tabular-nums',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {isRunning
+                                ? '执行中…'
+                                : isFailed
+                                  ? `失败${step.exitCode !== undefined ? ` (${step.exitCode})` : ''}`
+                                  : step.durationMs
+                                    ? `${(step.durationMs / 1000).toFixed(1)}s`
+                                    : '完成'}
+                            </span>
+                          </summary>
+                          {step.output && <pre className="exec-step-out">{step.output}</pre>}
+                        </details>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -762,7 +786,13 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
               </div>
             </div>
 
-            <div style={{ flex: 'none', padding: '4px 28px 20px', background: '#ffffff' }}>
+            <div
+              style={{
+                flex: 'none',
+                padding: '10px 32px 22px',
+                background: 'linear-gradient(180deg, rgba(255,255,255,0) 0%, #ffffff 24%)',
+              }}
+            >
               <div className="desk-center-col">
                 {props.sessionPendingApprovals.map((ap) => (
                   <ApprovalCard
@@ -777,6 +807,8 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
                   variant="desktop"
                   session={props.activeSession}
                   runningActivity={props.runningActivity}
+                  agents={props.agents}
+                  agentModelsById={props.agentModelsById}
                   models={props.models}
                   skills={props.skills}
                   mcpServers={props.mcpServers}
@@ -796,35 +828,62 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
 
         {section === 'mcp' && (
           <>
-            <header className="desk-topbar">
-              <div style={{ fontSize: 14.5, fontWeight: 620, color: '#171717' }}>
+            <header className="desk-topbar" style={{ gap: 12 }}>
+              <div
+                style={{
+                  fontSize: 14.5,
+                  fontWeight: 620,
+                  color: '#171717',
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 MCP 服务器（{props.mcpServers.length}）与 Skills（{props.skills.length}）
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button className="desk-ghost-btn" onClick={() => void props.onRefreshAll()}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, whiteSpace: 'nowrap' }}>
+                <button
+                  className="desk-ghost-btn"
+                  style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                  onClick={() => void props.onRefreshAll()}
+                >
                   刷新
                 </button>
-                <button className="btn-black" style={{ padding: '6px 14px', fontSize: 12.5 }} onClick={() => void props.onReloadMCP()}>
+                <button
+                  className="btn-black"
+                  style={{ padding: '6px 14px', fontSize: 12.5, whiteSpace: 'nowrap', flexShrink: 0 }}
+                  onClick={() => void props.onReloadMCP()}
+                >
                   重新加载 MCP
                 </button>
               </div>
             </header>
             <div className="scroll" style={{ padding: '20px 28px' }}>
               <div className="desk-center-col">
+                <AgentManagerCard
+                  agents={props.agents}
+                  onScan={props.onScanAgents}
+                  onCreate={props.onCreateAgent}
+                  onToggle={props.onToggleAgent}
+                  onDelete={props.onDeleteAgent}
+                />
+
                 <div className="sec-label" style={{ paddingLeft: 2 }}>
                   MCP 服务器
                 </div>
                 <div className="mcp-card" style={{ margin: '0 0 20px', borderRadius: 14 }}>
                   {props.mcpServers.map((srv) => {
                     const ok = srv.status === 'running';
+                    const shortVer = srv.version && srv.version.length > 12 ? srv.version.slice(0, 8) : srv.version;
                     return (
                       <div key={srv.name} className="mcp-row">
                         <div className="mcp-main">
                           <b style={{ fontSize: 14 }}>{srv.name}</b>
-                          <span style={{ fontSize: 12 }}>
+                          <span style={{ fontSize: 12 }} title={srv.version || srv.error || undefined}>
                             {srv.error
                               ? srv.error
-                              : `${srv.toolsCount} 个工具${srv.version ? ` · v${srv.version}` : ''}`}
+                              : `${srv.toolsCount} 个工具${shortVer ? ` · v${shortVer}` : ''}`}
                           </span>
                         </div>
                         <span className={`status-tag ${ok ? 'ok' : 'off'}`}>{ok ? '运行中' : '异常'}</span>

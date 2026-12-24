@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -97,6 +98,10 @@ type Server struct {
 	runtimeMu        sync.Mutex
 	runtimeBySession map[string]*model.SessionRuntime
 
+	agentMu            sync.Mutex
+	claudeSessions     map[string]string             // sessionID -> claude CLI session_id
+	activeAgentCancels map[string]context.CancelFunc // sessionID -> cancel running non-codex CLI process
+
 	tunnel *tunnel.Manager
 }
 
@@ -113,19 +118,21 @@ func New(cfg config.Config, st *store.Store, tmux *adapter.TmuxAdapter, codex *a
 			AllowedWorkspaces: cfg.AllowedWorkspaces,
 			StrictMode:        cfg.ApprovalStrict,
 		},
-		tmux:             tmux,
-		codex:            codex,
-		mux:              http.NewServeMux(),
-		origins:          origins,
-		clients:          make(map[*wsClient]struct{}),
-		sessionToThread:  make(map[string]string),
-		threadToSession:  make(map[string]string),
-		loadedThreads:    make(map[string]bool),
-		activeTurns:      make(map[string]string),
-		codexApprovals:   make(map[string]codexPendingApproval),
-		pairCodes:        make(map[string]*pairingChallenge),
-		runtimeBySession: make(map[string]*model.SessionRuntime),
-		tunnel:           tunnel.NewManager(cfg.DataDir),
+		tmux:               tmux,
+		codex:              codex,
+		mux:                http.NewServeMux(),
+		origins:            origins,
+		clients:            make(map[*wsClient]struct{}),
+		sessionToThread:    make(map[string]string),
+		threadToSession:    make(map[string]string),
+		loadedThreads:      make(map[string]bool),
+		activeTurns:        make(map[string]string),
+		codexApprovals:     make(map[string]codexPendingApproval),
+		pairCodes:          make(map[string]*pairingChallenge),
+		runtimeBySession:   make(map[string]*model.SessionRuntime),
+		claudeSessions:     make(map[string]string),
+		activeAgentCancels: make(map[string]context.CancelFunc),
+		tunnel:             tunnel.NewManager(cfg.DataDir),
 	}
 	s.tunnel.SetHandler(s)
 	if codex != nil {
@@ -182,6 +189,13 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/devices", s.withAuth(s.handleListDevices))
 	s.mux.HandleFunc("POST /api/devices/{id}/revoke", s.withAuth(s.handleRevokeDevice))
 	s.mux.HandleFunc("DELETE /api/devices/{id}", s.withAuth(s.handleDeleteDevice))
+
+	s.mux.HandleFunc("GET /api/agents", s.withAuth(s.handleListAgents))
+	s.mux.HandleFunc("POST /api/agents/scan", s.withAuth(s.handleScanAgents))
+	s.mux.HandleFunc("POST /api/agents", s.withAuth(s.handleCreateAgent))
+	s.mux.HandleFunc("GET /api/agents/{id}/models", s.withAuth(s.handleAgentModels))
+	s.mux.HandleFunc("PATCH /api/agents/{id}", s.withAuth(s.handlePatchAgent))
+	s.mux.HandleFunc("DELETE /api/agents/{id}", s.withAuth(s.handleDeleteAgent))
 
 	s.mux.HandleFunc("GET /api/tunnel/status", s.withAuth(s.handleTunnelStatus))
 	s.mux.HandleFunc("POST /api/tunnel/start", s.withAuth(s.handleTunnelStart))
@@ -591,6 +605,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var req struct {
+		Agent           string `json:"agent"`
 		Model           string `json:"model"`
 		ReasoningEffort string `json:"reasoningEffort"`
 		PermissionMode  string `json:"permissionMode"`
@@ -615,6 +630,20 @@ func (s *Server) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_state", "invalid session state")
 		return
 	}
+	if req.Agent != "" {
+		if len(s.store.ListAgents()) == 0 {
+			s.scanAndSyncAgents()
+		}
+		ag, ok := s.store.GetAgent(req.Agent)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "unknown_agent", "agent does not exist")
+			return
+		}
+		if !ag.Enabled {
+			writeError(w, http.StatusConflict, "agent_disabled", "agent is disabled")
+			return
+		}
+	}
 	sess, env, err := s.store.UpdateSessionConfig(id, strings.TrimSpace(req.Model), req.ReasoningEffort, req.State)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -625,6 +654,26 @@ func (s *Server) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.BroadcastEvent(env)
+	if req.Agent != "" && req.Agent != sess.Agent {
+		if updated, aEnv, aerr := s.store.UpdateSessionAgent(id, req.Agent); aerr == nil {
+			sess = updated
+			s.BroadcastEvent(aEnv)
+		}
+		// When switching agents without specifying a model, align session model with the target agent's default.
+		if strings.TrimSpace(req.Model) == "" {
+			var nextModel string
+			if ag, ok := s.store.GetAgent(req.Agent); ok && ag.Driver == "claude" {
+				_, defModel, _ := loadClaudeModels()
+				nextModel = defModel
+			}
+			if nextModel != "" {
+				if updated, mEnv, merr := s.store.UpdateSessionConfig(id, nextModel, "", ""); merr == nil {
+					sess = updated
+					s.BroadcastEvent(mEnv)
+				}
+			}
+		}
+	}
 	if req.PermissionMode != "" {
 		if updated, pEnv, perr := s.store.UpdateSessionPermissionMode(id, req.PermissionMode); perr == nil {
 			sess = updated
@@ -632,7 +681,7 @@ func (s *Server) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.State == "idle" {
-		s.interruptCodexIfRunning(id)
+		s.interruptAgentIfRunning(id)
 	}
 	writeJSON(w, http.StatusOK, sess)
 }
@@ -789,7 +838,7 @@ func (s *Server) handleCreateMessage(w http.ResponseWriter, r *http.Request) {
 	s.BroadcastEvent(env)
 	if req.Role == "user" {
 		if sess, ok := s.store.GetSession(id); ok {
-			s.dispatchToCodex(sess, req.Content)
+			s.dispatchToAgent(sess, req.Content)
 		}
 	}
 	writeJSON(w, http.StatusCreated, msg)

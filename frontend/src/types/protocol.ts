@@ -26,12 +26,26 @@ export interface Attachment {
   createdAt: number;
 }
 
+export interface AgentProfile {
+  id: string;
+  name: string;
+  driver: 'codex' | 'claude' | 'cli' | string;
+  binary: string;
+  args?: string[];
+  description?: string;
+  detected: boolean;
+  enabled: boolean;
+  builtIn: boolean;
+  createdAt: number;
+}
+
 export interface Message {
   id: string;
   sessionId: string;
   seq: number;
   role: 'user' | 'assistant' | 'tool' | 'system' | string;
   kind: 'text' | 'diff' | 'tool' | 'terminal' | string;
+  agent?: string;
   device?: string;
   content: string;
   attachments?: Attachment[];
@@ -298,6 +312,7 @@ export function parseMessage(raw: unknown): Message | null {
     seq: typeof raw.seq === 'number' ? raw.seq : 0,
     role: typeof raw.role === 'string' ? raw.role : 'assistant',
     kind: typeof raw.kind === 'string' ? raw.kind : 'text',
+    agent: typeof raw.agent === 'string' ? raw.agent : undefined,
     device: typeof raw.device === 'string' ? raw.device : undefined,
     content: raw.content,
     attachments: attachments && attachments.length > 0 ? attachments : undefined,

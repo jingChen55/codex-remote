@@ -38,11 +38,26 @@ type Message struct {
 	Seq         int64           `json:"seq"`
 	Role        string          `json:"role"` // "user" | "assistant" | "tool" | "system"
 	Kind        string          `json:"kind"` // "text" | "diff" | "tool" | "terminal"
+	Agent       string          `json:"agent,omitempty"`
 	Device      string          `json:"device,omitempty"`
 	Content     string          `json:"content"`
 	Attachments []Attachment    `json:"attachments,omitempty"`
 	DiffJSON    json.RawMessage `json:"diffJson,omitempty"`
 	CreatedAt   int64           `json:"createdAt"`
+}
+
+// AgentProfile represents a discovered or user-configured CLI coding agent (Codex, Claude Code, Gemini, custom CLI).
+type AgentProfile struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Driver      string   `json:"driver"` // "codex" | "claude" | "cli"
+	Binary      string   `json:"binary"`
+	Args        []string `json:"args,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Detected    bool     `json:"detected"`
+	Enabled     bool     `json:"enabled"`
+	BuiltIn     bool     `json:"builtIn"`
+	CreatedAt   int64    `json:"createdAt"`
 }
 
 // Approval tracks a human-in-the-loop authorization request.

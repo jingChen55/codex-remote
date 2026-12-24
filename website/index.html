@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Codex Remote — 私有双端 Codex 控制面</title>
-  <meta name="description" content="把本机运行的 Codex 装进手机。不经任何第三方中继，支持通知栏直接审批、桌面任务小组件与家庭局域网/5G安全通道无缝切换。" />
+  <title>Codex Remote — 私有双端多 Agent 控制面</title>
+  <meta name="description" content="把本机运行的 Codex、Claude Code 与自定义 CLI Agent 装进手机。不经任何第三方中继，支持对话内无损切换 Agent 与模型、通知栏直接审批、桌面任务小组件与局域网/5G安全通道无缝切换。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23141413'/%3E%3Cpolyline points='18,22 30,32 18,42' fill='none' stroke='%23FCFCFA' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cline x1='33' y1='42' x2='46' y2='42' stroke='%23FCFCFA' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='45' cy='22' r='3.5' fill='%231D7A4A'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -999,9 +999,9 @@
     <section class="hero">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <h1>离开电脑，依然掌控本机 Codex</h1>
+          <h1>离开电脑，依然掌控本机 Agent</h1>
           <p class="hero-lead">
-            把运行在 Mac 上的真实 Codex 会话同步到手机。不经任何第三方业务中继，回家自动走家庭局域网直连，出门自动切 Tailscale 安全通道，高危命令在通知栏直接拍板。
+            把运行在 Mac 上的 Codex、Claude Code 与自定义 CLI Agent 同步到手机。不经任何第三方业务中继，同一对话内无缝切换 Agent 与模型不丢聊天记录，回家走局域网直连，出门自动切 Tailscale 安全通道。
           </p>
           <div class="hero-cta">
             <a class="btn-primary" href="https://github.com/jingChen55/codex-remote/releases/tag/v0.1.0" target="_blank" rel="noreferrer">
@@ -1014,8 +1014,8 @@
 
           <div class="hero-facts">
             <div class="fact-item">
-              <b>零第三方中继</b>
-              <span>代码、对话与密钥始终留在你自己的设备</span>
+              <b>多 Agent 无损切换</b>
+              <span>自动扫描本机 CLI，切 Agent 保留全部记录</span>
             </div>
             <div class="fact-item">
               <b>通知栏直接审批</b>
@@ -1102,11 +1102,58 @@
         <div class="section-head">
           <h2>为真实开发流设计，而不是套壳聊天框</h2>
           <p>
-            直连宿主机原生 <code style="font-family: var(--font-mono); font-size: 14px;">codex app-server</code>，模型列表、MCP 服务、Skills、工作区 Git Diff 与审批策略全部与本机 Codex 保持一致。
+            同时接管宿主机原生 <code style="font-family: var(--font-mono); font-size: 14px;">codex app-server</code>、Claude Code CLI 与自定义命令行 Agent，真实模型列表、MCP 服务、Skills、工作区 Git Diff 与审批策略全部与本机保持一致。
           </p>
         </div>
 
         <div class="feature-stack">
+          <article class="feature-split">
+            <div class="feature-copy">
+              <h3>多 Agent 自动扫描，对话内切换不丢历史</h3>
+              <p>
+                一键扫描宿主机已安装的编程 Agent，也可随时添加自定义 CLI Agent 并按需开启或关闭。开启后在任意对话输入栏直接切换，同一会话历史完整保留并自动承接上下文。
+              </p>
+              <ul class="feature-list">
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <span>自动发现 Codex、Claude Code、Gemini CLI、OpenCode、Aider、Qwen Code</span>
+                </li>
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <span>切换至 Claude Code 自动读取本机模型列表，支持独立切换模型与推理强度</span>
+                </li>
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <span>每条助手回复标明来源 Agent，跨 Agent 首轮自动注入上下文、同 Agent 自动续接</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="perm-board" aria-label="宿主机多 Agent 管理与切换">
+              <div class="perm-row featured">
+                <div>
+                  <b>Codex · 原生协议</b>
+                  <span>app-server 实时流式、工作区 Diff 与 5 类权限审批</span>
+                </div>
+                <span class="perm-code" style="background: var(--green-soft); color: var(--green);">已开启</span>
+              </div>
+              <div class="perm-row featured">
+                <div>
+                  <b>Claude Code · 独立模型与推理强度</b>
+                  <span>自动同步本机 settings.json 模型池，支持 --model 与 --effort</span>
+                </div>
+                <span class="perm-code" style="background: var(--green-soft); color: var(--green);">已开启</span>
+              </div>
+              <div class="perm-row">
+                <div>
+                  <b>自定义 CLI Agent</b>
+                  <span>填写命令路径与参数模板，随时开关或删除</span>
+                </div>
+                <span class="perm-code">按需扩展</span>
+              </div>
+            </div>
+          </article>
+
           <article class="feature-split">
             <div class="feature-copy">
               <h3>真实 Agent 权限与沙箱分级</h3>

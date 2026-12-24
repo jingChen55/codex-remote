@@ -1,4 +1,5 @@
 import {
+  AgentProfile,
   Approval,
   Attachment,
   AuditEntry,
@@ -187,7 +188,7 @@ export class AgentClient {
 
   async updateSession(
     sessionId: string,
-    patch: { model?: string; reasoningEffort?: string; permissionMode?: string; state?: string },
+    patch: { agent?: string; model?: string; reasoningEffort?: string; permissionMode?: string; state?: string },
   ): Promise<Session> {
     const raw = await this.request<unknown>('PATCH', `/api/sessions/${encodeURIComponent(sessionId)}`, patch);
     const parsed = parseSession(raw);
@@ -339,6 +340,55 @@ export class AgentClient {
 
   async deleteDevice(id: string): Promise<void> {
     await this.request('DELETE', `/api/devices/${encodeURIComponent(id)}`);
+  }
+
+  async listAgents(): Promise<AgentProfile[]> {
+    const res = await this.request<{ agents?: AgentProfile[] }>('GET', '/api/agents');
+    return res.agents ?? [];
+  }
+
+  async scanAgents(): Promise<AgentProfile[]> {
+    const res = await this.request<{ agents?: AgentProfile[] }>('POST', '/api/agents/scan');
+    return res.agents ?? [];
+  }
+
+  async createAgent(input: {
+    name: string;
+    binary: string;
+    args?: string[];
+    driver?: string;
+    description?: string;
+    enabled?: boolean;
+  }): Promise<AgentProfile> {
+    return this.request<AgentProfile>('POST', '/api/agents', input);
+  }
+
+  async updateAgent(
+    id: string,
+    patch: { name?: string; binary?: string; args?: string[]; description?: string; enabled?: boolean },
+  ): Promise<AgentProfile> {
+    return this.request<AgentProfile>('PATCH', `/api/agents/${encodeURIComponent(id)}`, patch);
+  }
+
+  async deleteAgent(id: string): Promise<void> {
+    await this.request('DELETE', `/api/agents/${encodeURIComponent(id)}`);
+  }
+
+  async getAgentModels(id: string): Promise<{
+    models: CodexModel[];
+    defaultModel: string;
+    defaultReasoningEffort: string;
+  }> {
+    const res = await this.request<{
+      models?: CodexModel[];
+      defaultModel?: string;
+      defaultReasoningEffort?: string;
+    }>('GET', `/api/agents/${encodeURIComponent(id)}/models`);
+    return {
+      models: res.models ?? [],
+      defaultModel: res.defaultModel ?? '',
+      defaultReasoningEffort: res.defaultReasoningEffort ?? '',
+    };
   }
 
   async listTmuxSessions(): Promise<TmuxSession[]> {

@@ -34,6 +34,7 @@ type persistedState struct {
 	Drafts      map[string]model.Draft        `json:"drafts"`
 	Attachments map[string]model.Attachment   `json:"attachments"`
 	Devices     map[string]model.PairedDevice `json:"devices"`
+	Agents      map[string]model.AgentProfile `json:"agents"`
 	AuditLog    []model.AuditEntry            `json:"auditLog"`
 	Events      []model.Envelope              `json:"events"`
 }
@@ -57,6 +58,7 @@ func Open(dataDir string) (*Store, error) {
 			Drafts:      make(map[string]model.Draft),
 			Attachments: make(map[string]model.Attachment),
 			Devices:     make(map[string]model.PairedDevice),
+			Agents:      make(map[string]model.AgentProfile),
 		},
 		reqIndex:      make(map[string]string),
 		decisionIndex: make(map[string]string),
@@ -88,6 +90,9 @@ func Open(dataDir string) (*Store, error) {
 			}
 			if s.state.Devices == nil {
 				s.state.Devices = make(map[string]model.PairedDevice)
+			}
+			if s.state.Agents == nil {
+				s.state.Agents = make(map[string]model.AgentProfile)
 			}
 			for id, ap := range s.state.Approvals {
 				if ap.RequestID != "" {
@@ -230,6 +235,92 @@ func (s *Store) UpdateSessionPermissionMode(id, permissionMode string) (model.Se
 		return model.Session{}, model.Envelope{}, err
 	}
 	return sess, env, nil
+}
+
+// UpdateSessionAgent switches the active agent on a session while preserving all chat history.
+func (s *Store) UpdateSessionAgent(id, agentID string) (model.Session, model.Envelope, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	sess, ok := s.state.Sessions[id]
+	if !ok {
+		return model.Session{}, model.Envelope{}, ErrNotFound
+	}
+	if sess.Agent != agentID {
+		sess.Agent = agentID
+		sess.Model = ""
+	}
+	sess.UpdatedAt = time.Now().UnixMilli()
+	env := s.appendEventLocked(sess.ID, "session.updated", sess)
+	sess.LastSeq = env.Seq
+	s.state.Sessions[id] = sess
+	if err := s.persistLocked(); err != nil {
+		return model.Session{}, model.Envelope{}, err
+	}
+	return sess, env, nil
+}
+
+// UpsertAgent creates or updates an AgentProfile and persists state.
+func (s *Store) UpsertAgent(ag model.AgentProfile) (model.AgentProfile, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if ag.CreatedAt == 0 {
+		ag.CreatedAt = time.Now().UnixMilli()
+	}
+	s.state.Agents[ag.ID] = ag
+	if err := s.persistLocked(); err != nil {
+		return model.AgentProfile{}, err
+	}
+	return ag, nil
+}
+
+// GetAgent fetches an AgentProfile by ID.
+func (s *Store) GetAgent(id string) (model.AgentProfile, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	ag, ok := s.state.Agents[id]
+	return ag, ok
+}
+
+// ListAgents returns all configured/scanned agents (built-ins first, then custom by CreatedAt).
+func (s *Store) ListAgents() []model.AgentProfile {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	out := make([]model.AgentProfile, 0, len(s.state.Agents))
+	for _, ag := range s.state.Agents {
+		out = append(out, ag)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].BuiltIn != out[j].BuiltIn {
+			return out[i].BuiltIn
+		}
+		if out[i].Detected != out[j].Detected {
+			return out[i].Detected
+		}
+		if out[i].CreatedAt != out[j].CreatedAt {
+			return out[i].CreatedAt < out[j].CreatedAt
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+// DeleteAgent removes a custom (non-built-in) agent profile.
+func (s *Store) DeleteAgent(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ag, ok := s.state.Agents[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if ag.BuiltIn {
+		return errors.New("built-in agent cannot be deleted; disable it instead")
+	}
+	delete(s.state.Agents, id)
+	return s.persistLocked()
 }
 
 // SaveAttachment records attachment metadata after the binary payload has been written to disk.

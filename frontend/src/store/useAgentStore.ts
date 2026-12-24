@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgentClient, ApiError } from '../api/client';
 import { AgentSocket, WsState } from '../api/ws';
 import {
+  AgentProfile,
   Approval,
   AuditEntry,
   CodexModel,
@@ -136,6 +137,10 @@ export function useAgentStore() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [devices, setDevices] = useState<PairedDevice[]>([]);
+  const [agents, setAgents] = useState<AgentProfile[]>([]);
+  const [agentModelsById, setAgentModelsById] = useState<
+    Record<string, { models: CodexModel[]; defaultModel: string; defaultReasoningEffort: string }>
+  >({});
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus | null>(null);
   const [skills, setSkills] = useState<Array<{ name: string; displayName?: string; description?: string; enabled?: boolean }>>([]);
   const [mcpServers, setMcpServers] = useState<MCPServerInfo[]>([]);
@@ -414,6 +419,22 @@ export function useAgentStore() {
 
       client.getCodexMCP().then(setMcpServers).catch(() => {});
       client.listDevices().then(setDevices).catch(() => {});
+      client
+        .listAgents()
+        .then((list) => {
+          setAgents(list);
+          for (const ag of list) {
+            if (ag.driver === 'claude') {
+              client
+                .getAgentModels(ag.id)
+                .then((res) => {
+                  setAgentModelsById((prev) => ({ ...prev, [ag.id]: res }));
+                })
+                .catch(() => {});
+            }
+          }
+        })
+        .catch(() => {});
       client.getTunnelStatus().then(setTunnelStatus).catch(() => {});
 
       if (status.tmuxAvailable) {
@@ -689,10 +710,16 @@ export function useAgentStore() {
   );
 
   const updateSessionConfig = useCallback(
-    async (sessionId: string, patch: { model?: string; reasoningEffort?: string; permissionMode?: string; state?: string }) => {
+    async (
+      sessionId: string,
+      patch: { agent?: string; model?: string; reasoningEffort?: string; permissionMode?: string; state?: string },
+    ) => {
       const updated = await client.updateSession(sessionId, patch);
       setSessions((prev) => upsertSessionList(prev, updated));
-      if (patch.permissionMode) {
+      if (patch.agent) {
+        const found = agents.find((a) => a.id === patch.agent);
+        showToast(`已切换当前对话 Agent 为「${found?.name || patch.agent}」（聊天记录已保留）`);
+      } else if (patch.permissionMode) {
         const label =
           patch.permissionMode === 'read_only'
             ? '只读模式'
@@ -706,6 +733,43 @@ export function useAgentStore() {
         showToast('已停止当前运行任务');
       }
       return updated;
+    },
+    [agents, client, showToast],
+  );
+
+  const scanAgents = useCallback(async () => {
+    const list = await client.scanAgents();
+    setAgents(list);
+    const detectedCount = list.filter((a) => a.detected).length;
+    showToast(`已扫描宿主机，发现 ${detectedCount} 个可用 Agent`);
+    return list;
+  }, [client, showToast]);
+
+  const createAgent = useCallback(
+    async (input: { name: string; binary: string; args?: string[]; description?: string; enabled?: boolean }) => {
+      const created = await client.createAgent(input);
+      setAgents((prev) => [...prev.filter((a) => a.id !== created.id), created]);
+      showToast(`已添加自定义 Agent「${created.name}」`);
+      return created;
+    },
+    [client, showToast],
+  );
+
+  const toggleAgent = useCallback(
+    async (id: string, enabled: boolean) => {
+      const updated = await client.updateAgent(id, { enabled });
+      setAgents((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      showToast(`${enabled ? '已开启' : '已关闭'} Agent「${updated.name}」`);
+      return updated;
+    },
+    [client, showToast],
+  );
+
+  const deleteAgent = useCallback(
+    async (id: string) => {
+      await client.deleteAgent(id);
+      setAgents((prev) => prev.filter((a) => a.id !== id));
+      showToast('已删除自定义 Agent');
     },
     [client, showToast],
   );
@@ -888,6 +952,8 @@ export function useAgentStore() {
     approvals,
     auditEntries,
     devices,
+    agents,
+    agentModelsById,
     tunnelStatus,
     skills,
     mcpServers,
@@ -917,5 +983,9 @@ export function useAgentStore() {
     startTunnel,
     stopTunnel,
     deleteDevice,
+    scanAgents,
+    createAgent,
+    toggleAgent,
+    deleteAgent,
   };
 }

@@ -1,5 +1,5 @@
-import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useRef, useState } from 'react';
-import { Attachment, CodexModel, MCPServerInfo, Session } from '../types/protocol';
+import { ChangeEvent, ClipboardEvent, FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { AgentProfile, Attachment, CodexModel, MCPServerInfo, Session } from '../types/protocol';
 import { IconChevronDown, IconClaude, IconCodex, IconPlus, IconShield } from './Icons';
 
 export interface SlashCommand {
@@ -71,6 +71,8 @@ interface ChatComposerProps {
   session: Session;
   variant?: 'mobile' | 'desktop';
   runningActivity?: string;
+  agents?: AgentProfile[];
+  agentModelsById?: Record<string, { models: CodexModel[]; defaultModel: string; defaultReasoningEffort: string }>;
   models: CodexModel[];
   skills?: Array<{ name: string; displayName?: string; description?: string; enabled?: boolean }>;
   mcpServers?: MCPServerInfo[];
@@ -81,13 +83,15 @@ interface ChatComposerProps {
   onDraftChange: (val: string) => void;
   onSend: (content: string, attachments: Attachment[]) => Promise<void>;
   onUploadFile: (file: File) => Promise<Attachment>;
-  onUpdateModel: (patch: { model?: string; reasoningEffort?: string; permissionMode?: string; state?: string }) => Promise<void>;
+  onUpdateModel: (patch: { agent?: string; model?: string; reasoningEffort?: string; permissionMode?: string; state?: string }) => Promise<void>;
 }
 
 export function ChatComposer({
   session,
   variant = 'mobile',
   runningActivity,
+  agents = [],
+  agentModelsById = {},
   models,
   skills = [],
   mcpServers = [],
@@ -100,6 +104,8 @@ export function ChatComposer({
   onUploadFile,
   onUpdateModel,
 }: ChatComposerProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -108,6 +114,8 @@ export function ChatComposer({
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [paletteTab, setPaletteTab] = useState<'cmd' | 'skill' | 'mcp'>('cmd');
   const [paletteFilter, setPaletteFilter] = useState('');
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [dismissedTrigger, setDismissedTrigger] = useState(false);
 
   const currentPermission = session.permissionMode || 'workspace_write';
 
@@ -134,7 +142,7 @@ export function ChatComposer({
           : paletteFilter
   ).toLowerCase();
 
-  const slashVisible = showSlashMenu || slashTrigger || !!skillTrigger || !!mcpTrigger;
+  const slashVisible = showSlashMenu || (!dismissedTrigger && (slashTrigger || !!skillTrigger || !!mcpTrigger));
 
   const filteredCommands = paletteQuery
     ? SLASH_COMMANDS.filter(
@@ -157,23 +165,88 @@ export function ChatComposer({
     .sort((a, b) => (a.status === 'running' ? -1 : 1) - (b.status === 'running' ? -1 : 1))
     .filter((srv) => !paletteQuery || srv.name.toLowerCase().includes(paletteQuery));
 
+  const currentPaletteCount =
+    activePaletteTab === 'cmd'
+      ? filteredCommands.length
+      : activePaletteTab === 'skill'
+        ? filteredSkills.length
+        : filteredMcpServers.length;
+
+  useEffect(() => {
+    setDismissedTrigger(false);
+    setPaletteIndex(0);
+  }, [draftText, activePaletteTab, paletteFilter]);
+
+  // Auto-grow desktop textarea between 44px and 200px
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(200, Math.max(44, el.scrollHeight))}px`;
+  }, [draftText]);
+
+  // Close popovers on click outside or Escape
+  useEffect(() => {
+    const anyOpen = slashVisible || showModelPicker || showPermissionPicker;
+    if (!anyOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(ev.target as Node)) {
+        setShowSlashMenu(false);
+        setShowModelPicker(false);
+        setShowPermissionPicker(false);
+        setDismissedTrigger(true);
+      }
+    };
+    const onKeyDown = (ev: globalThis.KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setShowSlashMenu(false);
+        setShowModelPicker(false);
+        setShowPermissionPicker(false);
+        setDismissedTrigger(true);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [slashVisible, showModelPicker, showPermissionPicker]);
+
+  const isClaude = session.agent === 'claude';
+  const isCodex = !session.agent || session.agent === 'codex';
+  const enabledAgents = agents.filter((a) => a.enabled);
+  const activeAgent = agents.find((a) => a.id === session.agent);
+  const activeAgentName =
+    activeAgent?.name || (isClaude ? 'Claude Code' : isCodex ? 'Codex' : session.agent);
+
+  const agentModelPack = !isCodex && session.agent ? agentModelsById[session.agent] : undefined;
+  const activeModels = isCodex ? models : (agentModelPack?.models ?? []);
+  const activeDefaultModel = isCodex ? defaultModel : (agentModelPack?.defaultModel ?? '');
+  const activeDefaultEffort = isCodex ? defaultReasoningEffort : (agentModelPack?.defaultReasoningEffort ?? 'high');
+  const hasModelPicker = isCodex || activeModels.length > 0;
+
   const ctxPct = Math.round((session.contextRemaining ?? 1) * 100);
   const currentModelId =
-    session.model || defaultModel || models.find((m) => m.isDefault)?.id || models[0]?.id || 'codex';
-  const selectedModelObj = models.find((m) => m.id === currentModelId || m.model === currentModelId);
+    session.model ||
+    activeDefaultModel ||
+    activeModels.find((m) => m.isDefault)?.id ||
+    activeModels[0]?.id ||
+    (isCodex ? 'codex' : activeAgentName);
+  const selectedModelObj = activeModels.find((m) => m.id === currentModelId || m.model === currentModelId);
   const currentModelDisplay = selectedModelObj?.displayName || currentModelId;
   const currentEffort =
     session.reasoningEffort ||
     selectedModelObj?.defaultReasoningEffort ||
-    defaultReasoningEffort ||
+    activeDefaultEffort ||
     'high';
 
   const supportedEfforts =
     selectedModelObj && selectedModelObj.supportedReasoningEfforts.length > 0
       ? selectedModelObj.supportedReasoningEfforts.map((e) => e.reasoningEffort)
-      : ['low', 'medium', 'high'];
-
-  const isClaude = session.agent === 'claude';
+      : isClaude
+        ? ['low', 'medium', 'high', 'xhigh', 'max']
+        : ['low', 'medium', 'high'];
 
   const handleFiles = async (files: FileList | File[]) => {
     const arr = Array.from(files);
@@ -218,6 +291,30 @@ export function ChatComposer({
   };
 
   const handleTextareaKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashVisible && currentPaletteCount > 0 && !e.nativeEvent.isComposing) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setPaletteIndex((i) => (i + 1) % currentPaletteCount);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setPaletteIndex((i) => (i - 1 + currentPaletteCount) % currentPaletteCount);
+        return;
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+        e.preventDefault();
+        const idx = Math.min(paletteIndex, currentPaletteCount - 1);
+        if (activePaletteTab === 'cmd' && filteredCommands[idx]) {
+          void handlePickCommand(filteredCommands[idx]);
+        } else if (activePaletteTab === 'skill' && filteredSkills[idx]) {
+          handlePickSkill(filteredSkills[idx].name);
+        } else if (activePaletteTab === 'mcp' && filteredMcpServers[idx]) {
+          handlePickMcp(filteredMcpServers[idx].name);
+        }
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void triggerSend();
@@ -261,7 +358,7 @@ export function ChatComposer({
   };
 
   return (
-    <div style={{ position: 'relative' }}>
+    <div ref={rootRef} style={{ position: 'relative' }}>
       {/* Unified Command / Skill ($) / MCP (@) Palette Popover */}
       {slashVisible && (
         <div className="popover-sheet">
@@ -325,11 +422,12 @@ export function ChatComposer({
               (filteredCommands.length === 0 ? (
                 <div style={{ padding: '14px 16px', fontSize: 12, color: 'var(--text2)' }}>无匹配指令</div>
               ) : (
-                filteredCommands.map((item) => (
+                filteredCommands.map((item, idx) => (
                   <button
                     key={item.cmd}
                     type="button"
-                    className="popover-item"
+                    className={`popover-item ${idx === paletteIndex ? 'active' : ''}`}
+                    onMouseEnter={() => setPaletteIndex(idx)}
                     onClick={() => void handlePickCommand(item)}
                   >
                     <span className="popover-cmd">{item.cmd}</span>
@@ -344,11 +442,12 @@ export function ChatComposer({
                   未找到匹配技能（可输入 $ 过滤）
                 </div>
               ) : (
-                filteredSkills.map((sk) => (
+                filteredSkills.map((sk, idx) => (
                   <button
                     key={sk.name}
                     type="button"
-                    className="popover-item"
+                    className={`popover-item ${idx === paletteIndex ? 'active' : ''}`}
+                    onMouseEnter={() => setPaletteIndex(idx)}
                     onClick={() => handlePickSkill(sk.name)}
                   >
                     <span className="popover-cmd" style={{ flexShrink: 0 }}>
@@ -375,11 +474,12 @@ export function ChatComposer({
                   暂无已配置的 MCP 服务器
                 </div>
               ) : (
-                filteredMcpServers.map((srv) => (
+                filteredMcpServers.map((srv, idx) => (
                   <button
                     key={srv.name}
                     type="button"
-                    className="popover-item"
+                    className={`popover-item ${idx === paletteIndex ? 'active' : ''}`}
+                    onMouseEnter={() => setPaletteIndex(idx)}
                     onClick={() => handlePickMcp(srv.name)}
                   >
                     <span className="popover-cmd">@{srv.name}</span>
@@ -430,22 +530,88 @@ export function ChatComposer({
         </div>
       )}
 
-      {/* Host Real Model & Reasoning Effort Popover */}
+      {/* Host Real Agent, Model & Reasoning Effort Popover */}
       {showModelPicker && (
         <div className="popover-sheet">
           <div className="popover-head">
-            <span>宿主机模型（{models.length}）</span>
+            <span>
+              {hasModelPicker
+                ? `${activeAgentName} 模型（${activeModels.length}）`
+                : `当前 Agent · ${activeAgentName}`}
+            </span>
             <button className="btn-text" style={{ padding: '2px 6px' }} onClick={() => setShowModelPicker(false)}>
               完成
             </button>
           </div>
-          <div style={{ padding: '4px 10px 10px', maxHeight: 300, overflowY: 'auto' }}>
-            {models.length === 0 ? (
+          <div style={{ padding: '4px 10px 10px', maxHeight: 360, overflowY: 'auto' }}>
+            {enabledAgents.length > 0 && (
+              <div
+                style={{
+                  paddingBottom: 10,
+                  marginBottom: 8,
+                  borderBottom: '1px solid var(--line)',
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    color: 'var(--text2)',
+                    fontWeight: 600,
+                    marginBottom: 6,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <span>当前对话 Agent</span>
+                  <span style={{ fontWeight: 400, color: 'var(--text3)' }}>切换保留全部聊天记录</span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {enabledAgents.map((ag) => {
+                    const selected = (session.agent || 'codex') === ag.id;
+                    return (
+                      <button
+                        key={ag.id}
+                        type="button"
+                        className={`chip ${selected ? 'active' : ''}`}
+                        style={{
+                          padding: '5px 10px',
+                          fontSize: 12,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                        onClick={() => {
+                          if (!selected) {
+                            void onUpdateModel({ agent: ag.id });
+                          }
+                          if (ag.driver === 'cli') {
+                            setShowModelPicker(false);
+                          }
+                        }}
+                      >
+                        <span>{ag.name}</span>
+                        {!ag.detected && (
+                          <span style={{ fontSize: 10.5, opacity: 0.7 }}>未安装</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {!hasModelPicker ? (
+              <div style={{ padding: '6px 4px', fontSize: 12, color: 'var(--text2)', lineHeight: 1.55 }}>
+                当前会话由 <b style={{ color: 'var(--text)' }}>{activeAgentName}</b> 接管执行
+                {activeAgent?.binary ? `（${activeAgent.binary}）` : ''}，已有对话上下文会在首轮自动承接，聊天记录完整保留。
+              </div>
+            ) : activeModels.length === 0 ? (
               <div style={{ padding: '12px 6px', fontSize: 12, color: 'var(--text2)' }}>
-                正在从宿主机 codex app-server 拉取模型列表…
+                正在从宿主机拉取 {activeAgentName} 模型列表…
               </div>
             ) : (
-              models.map((m) => {
+              activeModels.map((m) => {
                 const isSelected = currentModelId === m.id || currentModelId === m.model;
                 return (
                   <button
@@ -467,7 +633,7 @@ export function ChatComposer({
                     </div>
                     {isSelected ? (
                       <span className="status-tag ok">当前</span>
-                    ) : m.id === defaultModel || m.isDefault ? (
+                    ) : m.id === activeDefaultModel || m.isDefault ? (
                       <span className="status-tag off">默认</span>
                     ) : null}
                   </button>
@@ -475,32 +641,34 @@ export function ChatComposer({
               })
             )}
 
-            <div
-              style={{
-                marginTop: 10,
-                paddingTop: 10,
-                borderTop: '1px solid var(--line)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                flexWrap: 'wrap',
-              }}
-            >
-              <span style={{ fontSize: 12, color: 'var(--text2)', fontWeight: 600 }}>推理强度</span>
-              <div className="seg-pill" style={{ overflowX: 'auto', maxWidth: '100%' }}>
-                {supportedEfforts.map((ef) => (
-                  <button
-                    key={ef}
-                    type="button"
-                    className={currentEffort === ef ? 'active' : ''}
-                    onClick={() => void onUpdateModel({ reasoningEffort: ef })}
-                  >
-                    {effortLabel(ef)}
-                  </button>
-                ))}
+            {hasModelPicker && (
+              <div
+                style={{
+                  marginTop: 10,
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--line)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span style={{ fontSize: 12, color: 'var(--text2)', fontWeight: 600 }}>推理强度</span>
+                <div className="seg-pill" style={{ overflowX: 'auto', maxWidth: '100%' }}>
+                  {supportedEfforts.map((ef) => (
+                    <button
+                      key={ef}
+                      type="button"
+                      className={currentEffort === ef ? 'active' : ''}
+                      onClick={() => void onUpdateModel({ reasoningEffort: ef })}
+                    >
+                      {effortLabel(ef)}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}
@@ -552,13 +720,14 @@ export function ChatComposer({
           )}
 
           <textarea
+            ref={textareaRef}
             className="codex-textarea"
-            rows={2}
+            rows={1}
             value={draftText}
             onChange={(e) => onDraftChange(e.target.value)}
             onKeyDown={handleTextareaKeyDown}
             onPaste={handlePaste}
-            placeholder="向 Codex 提问或下达指令（键入 / 指令、$ 调用技能、@ 调用 MCP，Enter 发送）"
+            placeholder={`向 ${activeAgentName} 提问或下达指令（/ 指令 · $ 技能 · @ MCP · ↑↓ 选择）`}
           />
 
           <div className="codex-composer-bar">
@@ -569,6 +738,7 @@ export function ChatComposer({
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
                 title="上传文件或图片"
+                aria-label="上传文件或图片"
               >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 5v14M5 12h14" />
@@ -582,7 +752,8 @@ export function ChatComposer({
                   setShowPermissionPicker(false);
                   setShowSlashMenu((v) => !v);
                 }}
-                title="快捷指令"
+                title="快捷指令、技能与 MCP"
+                aria-label="快捷指令、技能与 MCP"
               >
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 600 }}>/</span>
               </button>
@@ -597,9 +768,11 @@ export function ChatComposer({
                 }}
               >
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {currentModelDisplay}
+                  {hasModelPicker ? (isCodex ? currentModelDisplay : `${activeAgentName} · ${currentModelDisplay}`) : activeAgentName}
                 </span>
-                <span style={{ color: 'var(--text3)', fontSize: 11.5 }}>{effortLabel(currentEffort)}</span>
+                {hasModelPicker && (
+                  <span style={{ color: 'var(--text3)', fontSize: 11.5 }}>{effortLabel(currentEffort)}</span>
+                )}
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.5, flex: 'none' }}>
                   <path d="m6 9 6 6 6-6" />
                 </svg>
@@ -728,7 +901,9 @@ export function ChatComposer({
                 {isClaude ? <IconClaude size={11} /> : <IconCodex size={11} />}
               </span>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {currentModelDisplay} · {effortLabel(currentEffort)}
+                {hasModelPicker
+                  ? `${isCodex ? currentModelDisplay : `${activeAgentName} · ${currentModelDisplay}`} · ${effortLabel(currentEffort)}`
+                  : activeAgentName}
               </span>
               <IconChevronDown size={13} style={{ color: 'var(--text3)' }} />
             </button>

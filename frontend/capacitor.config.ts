@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.codexremote.app',
-  appName: 'Codex Remote',
+  appName: 'Baton',
   webDir: 'dist',
   server: {
     androidScheme: 'http',

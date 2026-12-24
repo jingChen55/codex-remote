@@ -14,7 +14,7 @@
   },
   "build": {
     "appId": "com.codexremote.desktop",
-    "productName": "Codex Remote",
+    "productName": "Baton",
     "directories": {
       "output": "release"
     },
@@ -32,7 +32,7 @@
     "mac": {
       "category": "public.app-category.developer-tools",
       "extendInfo": {
-        "NSCameraUsageDescription": "Codex Remote 需要访问摄像头（支持 iPhone 连续互通相机）以扫描设备配对二维码。"
+        "NSCameraUsageDescription": "Baton 需要访问摄像头（支持 iPhone 连续互通相机）以扫描设备配对二维码。"
       },
       "target": [
         "dmg",

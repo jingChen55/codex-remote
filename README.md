@@ -1,6 +1,8 @@
-# codex-remote
+# Baton
 
-> 面向 Codex / Claude 开发者的私有化远程控制面：让 Agent 在你的电脑上干活，你在手机与桌面端通过 Tailscale 加密直连随时查看进度、审批高危操作、接管会话并管理 MCP 与 Skills。
+> 私有、零中继的双端多 Agent 控制面（前身为 `codex-remote`）：让 Codex、Claude Code 与自定义 CLI Agent 在你的电脑上干活，你在手机与桌面端通过家庭局域网直连或内嵌 Tailscale 安全隧道随时查看进度、对话内无损切换 Agent 与模型、通知栏直接审批高危操作并管理 MCP 与 Skills。
+
+官网：https://jingchen55.github.io/baton/
 
 ## 核心文档索引
 

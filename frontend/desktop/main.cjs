@@ -61,7 +61,7 @@ function createWindow() {
     height: 820,
     minWidth: 960,
     minHeight: 640,
-    title: 'Codex Remote',
+    title: 'Baton',
     backgroundColor: '#F3F3F1',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },

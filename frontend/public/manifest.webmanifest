@@ -1,7 +1,7 @@
 {
-  "name": "Codex Remote",
-  "short_name": "CodexRemote",
-  "description": "面向 Codex / Claude 开发者的 Tailscale 私有化远程控制面",
+  "name": "Baton",
+  "short_name": "Baton",
+  "description": "私有双端多 Agent（Codex / Claude Code / 自定义 CLI）远程控制面",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F3F3F1",

@@ -569,7 +569,7 @@ export function useAgentStore() {
       null;
 
     let primaryTitle = '暂无进行中任务';
-    let primarySub = '本机 Mac · 点击打开 Codex Remote';
+    let primarySub = '本机 Mac · 点击打开 Baton';
     let primaryState = 'idle';
 
     if (wsState !== 'connected' && sessions.length === 0) {

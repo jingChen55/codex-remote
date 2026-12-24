@@ -156,7 +156,7 @@ export function DesktopWorkbench(props: DesktopWorkbenchProps) {
         <div className="desk-drag-bar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13.5, fontWeight: 650, color: '#171717' }}>
             <span className={dotCls} style={{ width: 7, height: 7 }} />
-            <span>Codex</span>
+            <span>Baton</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <button

@@ -120,7 +120,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
                 out.put("primaryState", st);
             } else {
                 out.put("primaryTitle", "暂无进行中任务");
-                out.put("primarySub", "本机 Mac · 点击打开 Codex Remote");
+                out.put("primarySub", "本机 Mac · 点击打开 Baton");
                 out.put("primaryState", "idle");
             }
             out.put("updatedAt", System.currentTimeMillis());
@@ -136,7 +136,7 @@ public class TaskWidgetProvider extends AppWidgetProvider {
         int runningCount = 0;
         int pendingCount = 0;
         int totalCount = 0;
-        String title = "Codex Remote";
+        String title = "Baton";
         String sub = "点击打开同步宿主机任务";
         String state = "idle";
         long updatedAt = System.currentTimeMillis();

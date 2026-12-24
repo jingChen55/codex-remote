@@ -32,7 +32,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Codex Remote"
+            android:text="Baton"
             android:textColor="#161615"
             android:textSize="13sp"
             android:textStyle="bold" />

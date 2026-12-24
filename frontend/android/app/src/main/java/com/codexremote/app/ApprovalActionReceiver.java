@@ -84,8 +84,8 @@ public class ApprovalActionReceiver extends BroadcastReceiver {
             final String finalErr = errMsg;
             new Handler(Looper.getMainLooper()).post(() -> {
                 String msg = success
-                        ? ("approved".equals(decision) ? "Codex Remote：已批准运行" : "Codex Remote：已拒绝执行")
-                        : ("Codex Remote：操作失败（" + finalErr + "）");
+                        ? ("approved".equals(decision) ? "Baton：已批准运行" : "Baton：已拒绝执行")
+                        : ("Baton：操作失败（" + finalErr + "）");
                 Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show();
             });
             pendingResult.finish();

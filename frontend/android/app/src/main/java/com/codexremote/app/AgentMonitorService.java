@@ -87,7 +87,7 @@ public class AgentMonitorService extends Service {
         );
         return new NotificationCompat.Builder(this, ApprovalNotificationHelper.CHANNEL_MONITOR)
                 .setSmallIcon(R.mipmap.ic_launcher_foreground)
-                .setContentTitle("Codex Remote")
+                .setContentTitle("Baton")
                 .setContentText(subtitle)
                 .setOngoing(true)
                 .setSilent(true)
